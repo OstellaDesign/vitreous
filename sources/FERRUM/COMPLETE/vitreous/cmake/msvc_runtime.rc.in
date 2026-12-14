@@ -1,0 +1,6 @@
+// Official MSVC release redistributables, discovered by CMake at build time.
+// Keep IDs synchronized with embedded_bridge_loader.cpp.
+#pragma code_page(65001)
+210 RCDATA "@VITREOUS_msvcp140_PATH@"
+211 RCDATA "@VITREOUS_vcruntime140_PATH@"
+212 RCDATA "@VITREOUS_vcruntime140_1_PATH@"

@@ -1,0 +1,2 @@
+# Preserve the recorded source and asset bytes across Windows Git checkouts.
+* -text

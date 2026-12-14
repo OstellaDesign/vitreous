@@ -1,0 +1,4 @@
+// Original resource IDs, resolved to explicit prerequisite files by CMake.
+// Keep the numeric mapping in vitreous.rc synchronized with the runtime loader.
+#pragma code_page(65001)
+@VITREOUS_BRIDGE_RESOURCES@

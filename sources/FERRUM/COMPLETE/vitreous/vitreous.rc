@@ -1,0 +1,8 @@
+201 RCDATA "pdf_bridge.dll"
+202 RCDATA "gs_bridge.dll"
+203 RCDATA "gsdll64.dll"
+204 RCDATA "raw_bridge.dll"
+205 RCDATA "avif_bridge.dll"
+207 RCDATA "djvu_bridge.dll"
+208 RCDATA "jxl_bridge.dll"
+209 RCDATA "djvulibre.dll"
