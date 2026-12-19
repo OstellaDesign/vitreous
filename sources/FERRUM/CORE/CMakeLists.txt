@@ -247,6 +247,8 @@ add_library(armistice_core STATIC
 )
 
 target_include_directories(armistice_core PUBLIC include)
+option(ARMISTICE_QA_HOOKS "Enable local desktop QA automation" OFF)
+target_compile_definitions(armistice_core PUBLIC ARMISTICE_QA_HOOKS=$<BOOL:${ARMISTICE_QA_HOOKS}>)
 target_compile_definitions(armistice_core PRIVATE
     ARMISTICE_CANONICAL_PATH_FALLBACK=$<BOOL:${ARMISTICE_CANONICAL_PATH_FALLBACK}>
     ARMISTICE_PORTABLE_DEFAULT=$<BOOL:${ARMISTICE_PORTABLE_DEFAULT}>
@@ -382,6 +384,11 @@ ${_armistice_corpus_resource}${_armistice_sample_resource}    <file alias=\"font
     <file alias=\"fonts/Inter_700Bold.ttf\">${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/Inter_700Bold.ttf</file>
     <file alias=\"fonts/Inter_800ExtraBold.ttf\">${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/Inter_800ExtraBold.ttf</file>
     <file alias=\"fonts/Inter_900Black.ttf\">${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/Inter_900Black.ttf</file>
+    <file alias=\"fonts/Cinzel_700Bold.ttf\">${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/Cinzel_700Bold.ttf</file>
+    <file alias=\"fonts/JetBrainsMono_400Regular.ttf\">${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/JetBrainsMono_400Regular.ttf</file>
+    <file alias=\"fonts/Cinzel_OFL.txt\">${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/Cinzel_OFL.txt</file>
+    <file alias=\"fonts/JetBrainsMono_OFL.txt\">${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/JetBrainsMono_OFL.txt</file>
+    <file alias=\"fonts/Inter_OFL.txt\">${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/Inter_OFL.txt</file>
     <file alias=\"cursors/cosmo_busy.ani\">${CMAKE_CURRENT_SOURCE_DIR}/resources/cursors/cosmo_busy.ani</file>
   </qresource>
 </RCC>

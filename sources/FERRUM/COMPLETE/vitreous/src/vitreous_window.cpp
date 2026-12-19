@@ -958,7 +958,7 @@ void VitreousWindow::loadCurrent(bool snapWindow) {
             VitreousTextPreview::load(path);
         if (preview) {
             // Render text onto a pixmap (dark background, styled monospace)
-            QFont textFont("JetBrains Mono", 10);
+            QFont textFont(QStringList{QStringLiteral("JetBrains Mono"), QStringLiteral("Consolas")}, 10);
             QFontMetrics fm(textFont);
             const int lineH = qMax(1, fm.height());
             qint64 widestLine = 0;
@@ -1194,7 +1194,7 @@ void VitreousWindow::showLoadFailure(const QString& fileName,
                            slate.width() - 72, 42),
                      Qt::AlignCenter, summary);
 
-    QFont body(QStringLiteral("JetBrains Mono"), 10);
+    QFont body(QStringList{QStringLiteral("JetBrains Mono"), QStringLiteral("Consolas")}, 10);
     painter.setFont(body);
     painter.setPen(Armistice::Theme::TEXT);
     painter.drawText(QRect(36, slate.height() / 2 - 18,
@@ -2766,7 +2766,7 @@ void VitreousWindow::toggleFindBar()
 
         auto *label = new QLabel("FIND", m_findBar);
         label->setStyleSheet(
-            "color: #E6C25A; font-family: 'JetBrains Mono', monospace; "
+            "color: #E6C25A; font-family: 'JetBrains Mono', 'Consolas', monospace; "
             "font-weight: bold; letter-spacing: 2px; padding: 0 8px 0 0;");
         lay->addWidget(label);
 
@@ -2784,7 +2784,7 @@ void VitreousWindow::toggleFindBar()
         m_findInput->setStyleSheet(
             "QLineEdit { background: #050404; color: #D1C4D1; "
             "border: 1px solid #787178; padding: 6px 10px; "
-            "font-family: 'JetBrains Mono', monospace; font-size: 12px; }"
+            "font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 12px; }"
             "QLineEdit:focus { border: 1px solid #E6C25A; }");
         connect(m_findInput, &QLineEdit::returnPressed,
                 this, &VitreousWindow::runFind);
@@ -2792,7 +2792,7 @@ void VitreousWindow::toggleFindBar()
 
         m_findStatus = new QLabel(m_findBar);
         m_findStatus->setStyleSheet(
-            "color: #787178; font-family: 'JetBrains Mono', monospace; "
+            "color: #787178; font-family: 'JetBrains Mono', 'Consolas', monospace; "
             "font-size: 11px; padding: 0 8px;");
         lay->addWidget(m_findStatus);
 

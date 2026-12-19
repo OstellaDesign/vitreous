@@ -1120,11 +1120,15 @@ int main(int argc, char* argv[]) {
      * launcher, which would fire the modal file picker below with nobody
      * to dismiss it — the 2026-06-12 gauntlet TIMEOUT. Under any harness
      * env, skip every modal and boot the main window empty instead. */
+#if ARMISTICE_QA_HOOKS
     const bool harnessDriven =
         qEnvironmentVariableIsSet("ARMISTICE_AUTO_GRAB") ||
         qEnvironmentVariableIsSet("ARMISTICE_AUTO_EXERCISE") ||
         qEnvironmentVariableIsSet("ARMISTICE_AUTO_CHAT") ||
         qEnvironmentVariableIsSet("ARMISTICE_AUTO_CHAT_SCRIPT");
+#else
+    constexpr bool harnessDriven = false;
+#endif
 
     // Verification/capture processes must never feed fixtures into a user's
     // live workspace. Production launches share a user/session-scoped pipe.

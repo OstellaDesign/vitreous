@@ -1802,7 +1802,8 @@ void armisticeFramelessSetup(QMainWindow* window) {
     Armistice::installStartupTrace(
         window, Armistice::StartupSurface::Dashboard);
 
-    Armistice::loadBundledFonts();  // ensure bundled Inter is registered fleet-wide
+    Armistice::loadBundledFonts();
+    if (qApp->windowIcon().isNull()) Armistice::applyApplicationIcon(window);
 
     // NOTE: adding WindowMinimize/MaximizeButtonHint sets the WS_MINIMIZEBOX /
     // WS_MAXIMIZEBOX extended styles on Win32 so Windows recognizes the
@@ -1859,6 +1860,7 @@ void armisticeFramelessSetup(QMainWindow* window) {
         positionGrips(winGuard, grips);
     });
 
+#if ARMISTICE_QA_HOOKS
     // ── Headless interaction-exercise harness ─────────────────────────
     // ARMISTICE_AUTO_EXERCISE=<dir>: after first show, drive the window
     // through the state gauntlet a user would -- maximize + restore via
@@ -2011,6 +2013,8 @@ void armisticeFramelessSetup(QMainWindow* window) {
             });
         });
     }
+#endif
+
 }
 
 void positionGrips(QMainWindow* window, const QVector<EdgeGrip*>& grips) {

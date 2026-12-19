@@ -1,6 +1,6 @@
 # Build VITREOUS on Windows
 
-Use x64 Developer PowerShell for Visual Studio with MSVC, the Windows SDK, CMake 3.22 or newer, and Ninja. Use a compatible static Qt 6 SDK with Core, Gui, Widgets, Network, SVG, OpenGL, Print Support, and the image format plugins. The SDK and the VITREOUS build must use compatible MSVC runtimes. The [preview release](https://github.com/OstellaDesign/vitreous/releases/tag/v0.1.0) includes a source archive for the exact dependency versions and local build inputs.
+Use x64 Developer PowerShell for Visual Studio with MSVC, the Windows SDK, CMake 3.22 or newer, and Ninja. Use a compatible static Qt 6 SDK with Core, Gui, Widgets, Network, SVG, OpenGL, Print Support, and the image format plugins. The SDK and the VITREOUS build must use compatible MSVC runtimes. The [preview release](https://github.com/OstellaDesign/vitreous/releases/tag/v0.1.1) includes a source archive for the exact dependency versions and local build inputs.
 
 The source tree includes the six decoder bridge wrappers and the image and model headers. To rebuild the published release, follow the README and Windows recipes in `vitreous-dependency-source.zip`. They document the settings for the exact embedded decoder builds. The [bridge CMake project](sources/FERRUM/COMPLETE/vitreous/bridges/CMakeLists.txt) also describes a local developer build profile. Put these eight verified x64 bridge and runtime files in one folder for `VITREOUS_BRIDGE_DIR`.
 
@@ -45,3 +45,7 @@ The EXTERNAL profile uses the bundled UI resources. The static build embeds the 
 VITREOUS reads HEIC and HEIF through Windows Imaging Component. Reading a file depends on which Windows codecs are installed for the current user. [Microsoft’s HEIF codec documentation](https://learn.microsoft.com/en-us/windows/win32/wic/heif-codec)
 
 Reproduce the dependency builds and retain the notices and corresponding source that match the exact decoder and Qt binaries before distributing a build. [Third-party notices](third_party/index.md)
+
+## Desktop fonts and testing
+
+The executable includes Inter, Cinzel Bold and JetBrains Mono Regular. Their SIL Open Font License notices are in [the font directory](sources/FERRUM/CORE/resources/fonts). The Windows icon is embedded in the executable. Keep `ARMISTICE_QA_HOOKS=OFF` for distribution. Local developers can enable it for automated captures and interaction tests.

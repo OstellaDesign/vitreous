@@ -3,6 +3,9 @@
  */
 
 #include "armistice/armistice_theme.h"
+#include "armistice/armistice_paths.h"
+#include <QImage>
+#include <QDir>
 #include <QApplication>
 #include <QFileInfo>
 #include <QWidget>
@@ -35,24 +38,38 @@ QString applicationIconPath() {
     if (!overridePath.isEmpty() && QFileInfo(overridePath).isFile())
         return overridePath;
 
-    const QString iconDirectory = QStringLiteral("C:/ARMISTICE/FERRUM/CORE/ico/");
-    const QString basename = QFileInfo(QCoreApplication::applicationFilePath())
-                                 .baseName().toLower();
-    const QString namedPath = iconDirectory + basename + QStringLiteral(".ico");
-    if (QFileInfo(namedPath).isFile())
-        return namedPath;
+    const QString directory = Paths::projectPath(QStringLiteral("FERRUM/CORE/ico"));
+    if (directory.isEmpty()) return {};
+    const QDir icons(directory);
+    const QString name = QFileInfo(QCoreApplication::applicationFilePath()).completeBaseName().toLower();
+    const QString named = icons.filePath(name + QStringLiteral(".ico"));
+    if (QFileInfo(named).isFile()) return named;
+    const QString fallback = icons.filePath(QStringLiteral("argentum.ico"));
+    return QFileInfo(fallback).isFile() ? fallback : QString();
+}
 
-    const QString fallbackPath = iconDirectory + QStringLiteral("argentum.ico");
-    return QFileInfo(fallbackPath).isFile() ? fallbackPath : QString();
+static QIcon embeddedAppIcon() {
+    QIcon icon;
+#ifdef Q_OS_WIN
+    // armistice_app_icon.cmake emits a numeric GROUP_ICON with ID 1.
+    for (int size : {16, 24, 32, 48, 64, 128, 256}) {
+        HICON handle = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr),
+            MAKEINTRESOURCEW(1), IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
+        if (!handle) continue;
+        const QImage image = QImage::fromHICON(handle);
+        DestroyIcon(handle);
+        if (!image.isNull()) icon.addPixmap(QPixmap::fromImage(image));
+    }
+#endif
+    return icon;
 }
 
 void applyApplicationIcon(QWidget* window) {
     const QString path = applicationIconPath();
-    if (path.isEmpty())
-        return;
-    const QIcon icon(path);
-    if (icon.isNull())
-        return;
+    QIcon icon;
+    if (!path.isEmpty()) icon = QIcon(path);
+    if (icon.isNull() || icon.pixmap(32).isNull()) icon = embeddedAppIcon();
+    if (icon.isNull()) return;
     if (qApp)
         qApp->setWindowIcon(icon);
     if (window)
@@ -92,8 +109,11 @@ void loadBundledFonts() {
         ":/armistice/fonts/Inter_700Bold.ttf",
         ":/armistice/fonts/Inter_800ExtraBold.ttf",
         ":/armistice/fonts/Inter_900Black.ttf",
+        ":/armistice/fonts/Cinzel_700Bold.ttf",
+        ":/armistice/fonts/JetBrainsMono_400Regular.ttf",
     }) {
-        QFontDatabase::addApplicationFont(QString::fromLatin1(f));
+        const int id = QFontDatabase::addApplicationFont(QString::fromLatin1(f));
+        if (id < 0) qWarning("Could not register bundled font %s", f);
     }
 }
 

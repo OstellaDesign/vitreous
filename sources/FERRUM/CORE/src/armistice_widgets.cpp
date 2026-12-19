@@ -1523,7 +1523,7 @@ ArmisticeIdentityHeader::ArmisticeIdentityHeader(const QString& appName,
     sub->setMinimumWidth(0);
     sub->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     sub->setStyleSheet(QString(
-        "color: %1; font-family: 'JetBrains Mono', monospace; font-size: 10px; "
+        "color: %1; font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 10px; "
         "letter-spacing: 1px; border: none; background: transparent;")
         .arg(toHex(contrast ? c1 : QColor("#96909B"))));
     lay->addWidget(sub);
@@ -1869,7 +1869,7 @@ void ArmisticeChatView::addOtherBubble(const QString& text, const QString& subli
         sub->setStyleSheet(QString(
             "QLabel { color: rgba(%1,%2,%3, 0.55);"
             "  background: transparent; border: none;"
-            "  font-family: 'JetBrains Mono', monospace; font-size: 9px;"
+            "  font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 9px;"
             "  padding-top: 6px; }"
         ).arg(m_c1.red()).arg(m_c1.green()).arg(m_c1.blue()));
         cLay->addWidget(sub);

@@ -37,6 +37,7 @@ ArmisticeLauncher::ArmisticeLauncher(
 
     Armistice::loadBundledFonts();  // qrc Inter -> the gradient title resolves Inter (incl. Black)
 
+#if ARMISTICE_QA_HOOKS
     // Headless harnesses: ARMISTICE_AUTO_GRAB (contact-sheet grab),
     // ARMISTICE_AUTO_EXERCISE (interaction gauntlet), or
     // ARMISTICE_AUTO_CHAT (twins chat smoke) -- any of them skips the
@@ -52,7 +53,7 @@ ArmisticeLauncher::ArmisticeLauncher(
         qEnvironmentVariableIsSet("ARMISTICE_AUTO_CHAT_SCRIPT")) {
         QTimer::singleShot(350, this, [this]() { launchAction(); });
     }
-
+#endif
     // Identity colors: INTERPRES = FULMEN / VISCERA
     // Resolve identity colors from GRADUS
     const auto& gradus = Armistice::gradusAlchymiae();
@@ -101,39 +102,7 @@ ArmisticeLauncher::ArmisticeLauncher(
     setPalette(pal);
     setFocusPolicy(Qt::StrongFocus);
 
-    // Icon resolution. Both the launcher BLOOM widget and the app default
-    // get the per-app icon (e.g. asterion.ico) — argentum is only the
-    // fleet fallback when no named .ico exists. Previously the bloom
-    // always showed argentum and only the post-bloom window picked up the
-    // per-app icon, which made the taskbar flash silver during launch
-    // and gave the impression of a stale icon. Bug bit us 2026-04-26.
-    //
-    // Resolution order:
-    //   1. ARMISTICE_ICON env var (explicit override)
-    //   2. <exe_basename>.ico in FERRUM/CORE/ico/  (named per-app match)
-    //   3. argentum.ico (fleet fallback)
-    {
-        const QString icoDir = "C:/ARMISTICE/FERRUM/CORE/ico/";
-        const QString argentumPath = icoDir + "argentum.ico";
-
-        QString appIconPath = QString::fromUtf8(qgetenv("ARMISTICE_ICON"));
-        if (appIconPath.isEmpty() || !QFile::exists(appIconPath)) {
-            const QString exeName =
-                QFileInfo(QCoreApplication::applicationFilePath())
-                    .baseName().toLower();
-            const QString namedPath = icoDir + exeName + ".ico";
-            appIconPath = QFile::exists(namedPath) ? namedPath : argentumPath;
-        }
-
-        if (QFile::exists(appIconPath)) {
-            QIcon icon(appIconPath);
-            setWindowIcon(icon);                 // launcher widget
-            if (auto* app = qApp)
-                app->setWindowIcon(icon);        // app default — covers
-                                                 // every window the app
-                                                 // opens after the bloom
-        }
-    }
+    Armistice::applyApplicationIcon(this);
 
     // Build UI (hidden during bloom)
     buildUi(title, subtitle, launchText);

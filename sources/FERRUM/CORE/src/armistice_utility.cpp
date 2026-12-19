@@ -721,6 +721,7 @@ ArmisticeUtilityWindow::ArmisticeUtilityWindow(const QString& appName,
         scheduleWorkflowFit();
     });
 
+#if ARMISTICE_QA_HOOKS
     /* Passive review only: seed the visible queue and unfold optional UI for
        the existing screenshot harness. No action/job is dispatched and no
        option or output preference is changed. */
@@ -734,6 +735,8 @@ ArmisticeUtilityWindow::ArmisticeUtilityWindow(const QString& appName,
                     disclosure->setExpanded(true);
         });
     }
+#endif
+
 }
 
 ArmisticeUtilityWindow::~ArmisticeUtilityWindow() {
@@ -839,9 +842,13 @@ void ArmisticeUtilityWindow::fitWorkflowHeight() {
     m_startupFit = StartupFit::Regular;
     if (startupFit == StartupFit::Remembered) return;
 
+#if ARMISTICE_QA_HOOKS
     const QString captureSize = qEnvironmentVariable("ARMISTICE_AUTO_GRAB_SIZE").trimmed().toLower();
     const bool fixedCapture = qEnvironmentVariableIsSet("ARMISTICE_AUTO_GRAB")
         && !captureSize.isEmpty() && captureSize != QStringLiteral("native");
+#else
+    constexpr bool fixedCapture = false;
+#endif
     if (changed && !fixedCapture && !isMaximized() && !isFullScreen()) {
         const int oldHeight = height();
         resize(width(), wanted);
