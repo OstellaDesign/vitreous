@@ -2,6 +2,10 @@
 
 VITREOUS is a portable Windows viewer for mixed project folders. Open a photo, PDF, source file, and 3D model in the same tabbed workspace. Flip through image thumbnails, compare revisions side by side, search a PDF, or inspect the geometry of a model.
 
+[Watch Vitreous in action](https://ostella.design/applications/vitreous/)
+
+![Vitreous comparing two geometric prints in adjacent panes, with six mixed file tabs open](docs/vitreous-compare.png)
+
 ## Download
 
 Download `vitreous.exe` from the [Windows x64 preview release](https://github.com/OstellaDesign/vitreous/releases/tag/v0.1.5). Save it to a folder you can write to and run it directly. VITREOUS creates a `data` folder beside the EXE for settings and its decoder cache.
@@ -21,6 +25,8 @@ VITREOUS recognizes **103 file extensions** across images, camera RAW, documents
 Use **All Files** in the file picker if a recognized extension is hidden by the default filter.
 
 ## Using VITREOUS
+
+![A shaded torus opened from an OBJ file in the same workspace](docs/vitreous-model.png)
 
 - Open one or more files with **Ctrl+O**. Press **Ctrl+Tab** to switch tabs or **Tab** to show the filmstrip.
 - Press **V** on one image, choose a second image, and press **V** again to compare them. Press **E** for metadata or **H** for the histogram.
