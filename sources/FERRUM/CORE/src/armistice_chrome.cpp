@@ -12,6 +12,7 @@
 #include "armistice/armistice_bootstrap.h"
 #include "armistice/armistice_theme.h"
 #include "armistice/armistice_anim.h"
+#include <QKeyEvent>
 #include "armistice/armistice_motion.h"
 #include "armistice/armistice_native.h"
 #include "armistice/armistice_persistence.h"
@@ -402,11 +403,14 @@ void AlchemicalButton::paintEvent(QPaintEvent*) {
 
 QRect ArmisticeTitleBar::maxButtonRectInWindow() const {
     if (!m_btnMax || !m_btnMax->isVisible() || !m_window) return QRect();
-    return QRect(m_btnMax->mapTo(m_window, QPoint(0, 0)), m_btnMax->size());
+    QRect hit(m_btnMax->mapTo(m_window, QPoint(0, 0)), m_btnMax->size());
+    if (!m_window->isMaximized() && !m_window->isFullScreen())
+        hit.setTop(qMax(hit.top(), TOP_GRIP_HEIGHT));
+    return hit;
 }
 
 ArmisticeTitleBar::ArmisticeTitleBar(QMainWindow* parent, const QString& title,
-                                     const QString& identityLat, bool flat)
+                                     const QString& identityLat, bool flat, Actions actions)
     : QWidget(parent), m_window(parent)
 {
     setFixedHeight(BAR_HEIGHT);
@@ -503,19 +507,29 @@ ArmisticeTitleBar::ArmisticeTitleBar(QMainWindow* parent, const QString& title,
     m_btnClose->raise();
 
     connect(m_btnMin, &AlchemicalButton::clicked, this, &ArmisticeTitleBar::minimizeClicked);
-    // The APP owns the WINDOW state (maximize/unmaximize) via the signal;
-    // the GLYPH is a pure FUNCTION of that state, written in exactly one
-    // place -- syncMaximizeButton(), driven by the authoritative
-    // WindowStateChange event. The button click does NOT predict the new
-    // glyph: a predictive flip (wasMax ? EARTH : AIR) desyncs the moment a
-    // click doesn't actually change state (no WindowStateChange fires, so
-    // the wrong glyph is never corrected). Emit only; the state change that
-    // follows repaints the glyph. Invariant, always: restored = EARTH,
-    // maximized = AIR.
-    connect(m_btnMax, &AlchemicalButton::clicked, this, [this]() {
-        emit maximizeClicked();
-    });
+    // WindowStateChange alone updates the glyph, including native snap.
+    connect(m_btnMax, &AlchemicalButton::clicked, this, &ArmisticeTitleBar::maximizeClicked);
     connect(m_btnClose, &AlchemicalButton::clicked, this, &ArmisticeTitleBar::closeClicked);
+    connect(this, &ArmisticeTitleBar::minimizeClicked, parent,
+            [parent] { ArmisticeAnim::minimize(parent); });
+    if (actions != Actions::CustomMaximize) {
+        connect(this, &ArmisticeTitleBar::maximizeClicked, parent, [parent, actions] {
+            if (actions == Actions::DirectMaximize) {
+                if (parent->isMaximized()) parent->showNormal();
+                else parent->showMaximized();
+            } else if (parent->isMaximized()) {
+                ArmisticeAnim::unmaximize(parent);
+            } else {
+                ArmisticeAnim::maximize(parent);
+            }
+        });
+    }
+    if (actions != Actions::CustomClose) {
+        connect(this, &ArmisticeTitleBar::closeClicked, parent, [parent, actions] {
+            if (actions == Actions::DirectClose) parent->close();
+            else ArmisticeAnim::closeFade(parent);
+        });
+    }
 
     // Watch parent window for state changes (Win+Up/Down, snap layouts)
     m_window->installEventFilter(this);
@@ -1740,11 +1754,25 @@ static bool usesDesktopPlacement(const QMainWindow* window) {
 
 class GripResizeFilter : public QObject {
     QVector<EdgeGrip*> m_grips;
+    const WindowKeys m_keys;
     bool m_startupPlaced = false;
+    int m_escCount = 0;
+    qint64 m_lastEsc = 0;
 public:
-    GripResizeFilter(QMainWindow* win, QVector<EdgeGrip*> grips)
-        : QObject(win), m_grips(std::move(grips)) {}
+    GripResizeFilter(QMainWindow* win, QVector<EdgeGrip*> grips, WindowKeys keys)
+        : QObject(win), m_grips(std::move(grips)), m_keys(keys) {}
     bool eventFilter(QObject* obj, QEvent* event) override {
+        if (event->type() == QEvent::KeyPress) {
+            auto *key = static_cast<QKeyEvent *>(event);
+            const bool enabled =
+                (key->key() == Qt::Key_F && m_keys.testFlag(WindowKey::MaximizeF)) ||
+                (key->key() == Qt::Key_F11 && m_keys.testFlag(WindowKey::MaximizeF11)) ||
+                (key->key() == Qt::Key_Escape && m_keys.testFlag(WindowKey::Escape)) ||
+                (key->key() == Qt::Key_X && m_keys.testFlag(WindowKey::CloseX));
+            if (enabled)
+                return handleStandardKeys(static_cast<QMainWindow *>(obj), key, nullptr,
+                                          &m_escCount, &m_lastEsc, m_keys.testFlag(WindowKey::CloseX));
+        }
         if (event->type() == QEvent::Show) {
             if (auto* window = qobject_cast<QMainWindow*>(obj)) {
                 if (qEnvironmentVariable("ARMISTICE_NO_ACTIVATE") == QStringLiteral("1"))
@@ -1798,7 +1826,7 @@ public:
     }
 };
 
-void armisticeFramelessSetup(QMainWindow* window) {
+void armisticeFramelessSetup(QMainWindow* window, WindowKeys keys) {
     /* Idempotency guard — re-calling this (theme reloads, hot-reload
        in dev, etc.) would otherwise accumulate N GripResizeFilter
        installations and N sets of EdgeGrip children on the same
@@ -1844,17 +1872,18 @@ void armisticeFramelessSetup(QMainWindow* window) {
     Armistice::Native::installWindowIntegration(window);
 #endif
 
-    // Create edge grips — skip Top/TopLeft/TopRight (title bar handles those)
+    // Keep all eight grips above the content, including the title bar.
     QVector<EdgeGrip*> grips;
-    for (int e : {(int)EdgeGrip::Bottom, (int)EdgeGrip::Left, (int)EdgeGrip::Right,
-                  (int)EdgeGrip::BottomLeft, (int)EdgeGrip::BottomRight}) {
-        auto* g = new EdgeGrip(static_cast<EdgeGrip::Edge>(e), window, window);
+    for (auto edge : {EdgeGrip::Top, EdgeGrip::Bottom, EdgeGrip::Left, EdgeGrip::Right,
+                      EdgeGrip::TopLeft, EdgeGrip::TopRight,
+                      EdgeGrip::BottomLeft, EdgeGrip::BottomRight}) {
+        auto* g = new EdgeGrip(edge, window, window);
         g->raise();
         grips.append(g);
     }
 
     // Install event filter to reposition grips on every resize
-    auto* filter = new GripResizeFilter(window, grips);
+    auto* filter = new GripResizeFilter(window, grips, keys);
     window->installEventFilter(filter);
 
     // Defer initial positioning to after the window's UI is fully constructed
@@ -2029,7 +2058,10 @@ void armisticeFramelessSetup(QMainWindow* window) {
 void positionGrips(QMainWindow* window, const QVector<EdgeGrip*>& grips) {
     int w = window->width(), h = window->height();
     constexpr int G = 8;   // edge grip thickness (px, wider = easier to grab)
-    constexpr int C = 14;  // corner grip size
+    constexpr int C = 14;  // lower corner grip size
+    constexpr int T = ArmisticeTitleBar::TOP_GRIP_HEIGHT;   // leave the title bar available for dragging
+    constexpr int U = 8;   // width of each upper diagonal target
+    constexpr int barHeight = ArmisticeTitleBar::BAR_HEIGHT;
 
     for (auto* grip : grips) {
         bool vis = !window->isMaximized() && !window->isFullScreen();
@@ -2037,12 +2069,20 @@ void positionGrips(QMainWindow* window, const QVector<EdgeGrip*>& grips) {
         if (!vis) continue;
 
         switch (grip->edge()) {
-        case EdgeGrip::Top:         grip->setGeometry(C, 0, w - 2*C, G); break;
+        case EdgeGrip::Top:         grip->setGeometry(U, 0, w - 2*U, T); break;
         case EdgeGrip::Bottom:      grip->setGeometry(C, h - G, w - 2*C, G); break;
-        case EdgeGrip::Left:        grip->setGeometry(0, C, G, h - 2*C); break;
-        case EdgeGrip::Right:       grip->setGeometry(w - G, C, G, h - 2*C); break;
-        case EdgeGrip::TopLeft:     grip->setGeometry(0, 0, C, C); break;
-        case EdgeGrip::TopRight:    grip->setGeometry(w - C, 0, C, C); break;
+        case EdgeGrip::Left:        grip->setGeometry(0, U, G, h - U - C); break;
+        case EdgeGrip::Right:
+            grip->setGeometry(w - G, U, G, h - U - C);
+            // The close button is flush against the window. Reserve only
+            // the outer four pixels here, keeping the full side grip below.
+            grip->setMask(QRegion(grip->rect()) - QRect(0, 0, G - T, barHeight - U));
+            break;
+        case EdgeGrip::TopLeft:     grip->setGeometry(0, 0, U, U); break;
+        case EdgeGrip::TopRight:
+            grip->setGeometry(w - U, 0, U, U);
+            grip->setMask(QRegion(grip->rect()) - QRect(0, T, U - T, U - T));
+            break;
         case EdgeGrip::BottomLeft:  grip->setGeometry(0, h - C, C, C); break;
         case EdgeGrip::BottomRight: grip->setGeometry(w - C, h - C, C, C); break;
         }

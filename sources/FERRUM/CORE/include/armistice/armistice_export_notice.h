@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QKeyEvent>
+#include <QRegularExpression>
 #include <QUrl>
 #include <QVariant>
 
@@ -15,6 +16,13 @@ inline QString exportStamp() {
 }
 
 // Keep the destination out of the HTML link. It may contain spaces, quotes or ampersands.
+inline QString exportPngName(const QString& prefix, QString entity = {}) {
+    entity = entity.trimmed();
+    entity.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9_-]+")), QStringLiteral("_"));
+    return prefix + (entity.isEmpty() ? QString() : QStringLiteral("_") + entity.left(120))
+        + QStringLiteral("_") + exportStamp() + QStringLiteral(".png");
+}
+
 inline void showExportNotice(QWidget *window, const QString &path) {
     auto *notice = window->findChild<Toast *>(QStringLiteral("armisticeExportNotice"),
                                              Qt::FindDirectChildrenOnly);

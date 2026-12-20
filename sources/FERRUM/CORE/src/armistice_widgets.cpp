@@ -1318,6 +1318,120 @@ void ArmisticeProgressBar::resizeEvent(QResizeEvent* event) {
 // STATUS BAR
 // ══════════════════════════════════════════════════════════════════════════
 
+ParamSlider::ParamSlider(const QString &label, double value,
+                         double minV, double maxV, int decimals,
+                         QWidget *parent)
+    : QWidget(parent), m_decimals(qBound(0, decimals, 8)) {
+    m_scale = std::pow(10.0, m_decimals);
+    auto *lay = new QHBoxLayout(this);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->setSpacing(8);
+
+    auto *name = new QLabel(label);
+    name->setFixedWidth(70);
+    name->setStyleSheet(labelCss(LabelRole::MonoStat, Palette::CINIS));
+    lay->addWidget(name);
+
+    m_slider = new QSlider(Qt::Horizontal);
+    m_slider->setRange(qRound(minV * m_scale), qRound(maxV * m_scale));
+    m_slider->setAccessibleName(label);
+    name->setBuddy(m_slider);
+    m_default = qRound(value * m_scale);
+    m_slider->setValue(m_default);
+    lay->addWidget(m_slider, 1);
+
+    m_value = new QLabel(QString::number(this->value(), 'f', m_decimals));
+    m_value->setFixedWidth(65);
+    m_value->setStyleSheet(labelCss(LabelRole::MonoStat, Palette::ARGENT));
+    lay->addWidget(m_value);
+
+    connect(m_slider, &QSlider::valueChanged,
+            this, &ParamSlider::onSliderChanged);
+}
+
+double ParamSlider::value() const {
+    return m_slider->value() / m_scale;
+}
+
+void ParamSlider::setAccent(const QColor &accent) {
+    m_slider->setStyleSheet(Armistice::sliderCss(accent));
+}
+
+void ParamSlider::resetToDefault() {
+    m_slider->setValue(m_default);
+}
+
+void ParamSlider::onSliderChanged(int v) {
+    const double real = v / m_scale;
+    m_value->setText(QString::number(real, 'f', m_decimals));
+    emit changed();
+}
+
+QWidget* SliderRow::readout(QSlider* slider, QLabel* value, int valueWidth,
+                            QLabel* label, bool fixedWidth)
+{
+    auto* row = new QWidget;
+    row->setStyleSheet(QStringLiteral("background: transparent;"));
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
+    if (label) {
+        label->setBuddy(slider);
+        if (slider->accessibleName().isEmpty()) slider->setAccessibleName(label->text());
+        layout->addWidget(label);
+    }
+    layout->addWidget(slider, 1);
+    if (fixedWidth) value->setFixedWidth(valueWidth);
+    else value->setMinimumWidth(valueWidth);
+    value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    layout->addWidget(value);
+    return row;
+}
+
+QWidget* SliderRow::editable(QSlider* slider, QLabel* label, QLineEdit* input, bool compact)
+{
+    auto* row = new QWidget;
+    auto* layout = new QVBoxLayout(row);
+    layout->setSpacing(compact ? 4 : 2);
+    if (compact) layout->setContentsMargins(0, 2, 0, 2);
+    auto* header = new QHBoxLayout;
+    header->setContentsMargins(0, 0, 0, 0);
+    label->setBuddy(input);
+    if (input->accessibleName().isEmpty()) input->setAccessibleName(label->text());
+    if (slider->accessibleName().isEmpty()) slider->setAccessibleName(label->text());
+    input->setAlignment(Qt::AlignRight);
+    header->addWidget(label);
+    if (!compact) header->addStretch(1);
+    header->addWidget(input);
+    layout->addLayout(header);
+    layout->addWidget(slider);
+    return row;
+}
+
+QSlider* SliderRow::labeled(QVBoxLayout* target, const QString& name, int maximum)
+{
+    auto* layout = new QHBoxLayout;
+    auto* label = new QLabel(name);
+    auto* slider = new QSlider(Qt::Horizontal);
+    slider->setRange(0, maximum);
+    slider->setAccessibleName(name);
+    label->setBuddy(slider);
+    layout->addWidget(label);
+    layout->addWidget(slider, 1);
+    target->addLayout(layout);
+    return slider;
+}
+
+void ArmisticeStatusBar::setPhaseColor(QLabel* label, const QColor& color,
+                                       int weight, double tracking)
+{
+    // A few studios put the phase next to a live counter. Reuse their
+    // existing label so switching states never inserts a second status row.
+    if (!label) return;
+    const auto css = labelCss(LabelRole::Caption, color, 11, weight, tracking);
+    if (label->styleSheet() != css) label->setStyleSheet(css);
+}
+
 ArmisticeStatusBar::ArmisticeStatusBar(QWidget* parent) : QWidget(parent)
 {
     setFixedHeight(22);

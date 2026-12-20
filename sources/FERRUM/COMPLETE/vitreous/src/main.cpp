@@ -6,6 +6,7 @@
  * AUTHOR: Star Seeker
  */
 
+#include "armistice/armistice_dialog.h"
 #include <QApplication>
 #include "armistice/armistice_runtime.h"
 #include <QFileInfo>
@@ -36,7 +37,6 @@
 #include "../tests/vitreous_tabs_test.h"
 #include "vitreous_workspace.h"
 #include "vitreous_instance.h"
-#include <QMessageBox>
 #include <memory>
 
 #include <cstdio>
@@ -1155,7 +1155,7 @@ int main(int argc, char* argv[]) {
         const auto result = instance.startOrForward(targetFiles);
         if (result == VitreousInstance::Result::Forwarded) return 0;
         if (result == VitreousInstance::Result::Failed) {
-            QMessageBox::warning(nullptr, QStringLiteral("Vitreous"), instance.errorString());
+            Armistice::warning(nullptr, QStringLiteral("Vitreous"), instance.errorString());
             return 1;
         }
     }

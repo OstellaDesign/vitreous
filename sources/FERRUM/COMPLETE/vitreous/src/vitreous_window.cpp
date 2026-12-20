@@ -100,7 +100,7 @@ VitreousWindow::VitreousWindow(const QString& filepath, QWidget* parent, bool em
         m_maxDim = qMax(screen->size().width(), screen->size().height()) * 2;
 
     // Canonical frameless chrome
-    if (!m_embedded) armisticeFramelessSetup(this);
+    if (!m_embedded) armisticeFramelessSetup(this, WindowKey::Manual);
     setStatusBar(nullptr);
     setStyleSheet(Armistice::mainWindowCss());
 
@@ -113,18 +113,13 @@ VitreousWindow::VitreousWindow(const QString& filepath, QWidget* parent, bool em
     mainLayout->setSpacing(0);
 
     // Title bar
-    m_titleBar = new ArmisticeTitleBar(this, "VITREOUS", "INTERPRES");
+    m_titleBar = new ArmisticeTitleBar(this, "VITREOUS", "INTERPRES", false,
+                                       ArmisticeTitleBar::Actions::CustomMaximize);
     m_titleBar->setObjectName(QStringLiteral("vitreousTitleBar"));
     mainLayout->addWidget(m_titleBar);
     m_titleBar->setVisible(!m_embedded);
 
-    connect(m_titleBar, &ArmisticeTitleBar::minimizeClicked, this, [this]() {
-        ArmisticeAnim::minimize(this);
-    });
     connect(m_titleBar, &ArmisticeTitleBar::maximizeClicked, this, &VitreousWindow::toggleExpanded);
-    connect(m_titleBar, &ArmisticeTitleBar::closeClicked, this, [this]() {
-        ArmisticeAnim::closeFade(this);   // fade-to-void, mirror of minimize
-    });
 
     // View stack: single canvas (default) or compare view
     m_viewStack = new QStackedWidget(this);
@@ -2160,62 +2155,6 @@ void VitreousWindow::dropEvent(QDropEvent* event) {
     m_playlist.expand(path);
     loadCurrent(/*snapWindow=*/true);
 }
-
-#ifdef _WIN32
-bool VitreousWindow::nativeEvent(const QByteArray& eventType, void* message, qintptr* result) {
-    if (m_embedded) return QMainWindow::nativeEvent(eventType, message, result);
-    MSG* msg = static_cast<MSG*>(message);
-    if (msg->message == WM_NCHITTEST) {
-        // When maximized, no resize at all -- everything is client
-        if (isMaximized()) {
-            *result = HTCLIENT;
-            return true;
-        }
-
-        POINT pt = {GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam)};
-        ScreenToClient(msg->hwnd, &pt);
-
-        // Use physical pixel dimensions from Win32 for consistent coordinates
-        RECT rc;
-        GetClientRect(msg->hwnd, &rc);
-        int w = rc.right;
-        int h = rc.bottom;
-
-        // Title bar height in physical pixels
-        // Note: m_titleBar->height() is in logical (Qt) pixels.
-        // Win32 coordinates from ScreenToClient are also in logical pixels
-        // when the process is Per-Monitor DPI Aware v2 (Qt6 default with
-        // PassThrough rounding). So do NOT multiply by DPR.
-        int titleH = m_titleBar ? m_titleBar->height() : 35;
-        int b = RESIZE_BORDER;  // 6 logical pixels
-
-        // Title bar: Qt handles (buttons, drag)
-        if (pt.y < titleH) {
-            *result = HTCLIENT;
-            return true;
-        }
-
-        // Edge detection
-        bool left   = pt.x < b;
-        bool right  = pt.x >= w - b;
-        bool bottom = pt.y >= h - b;
-
-        // Bottom corners
-        if (bottom && left)  { *result = HTBOTTOMLEFT;  return true; }
-        if (bottom && right) { *result = HTBOTTOMRIGHT; return true; }
-
-        // Edges -- left/right only below title bar + buffer
-        if (bottom)                        { *result = HTBOTTOM; return true; }
-        if (left  && pt.y > titleH + b)    { *result = HTLEFT;   return true; }
-        if (right && pt.y > titleH + b)    { *result = HTRIGHT;  return true; }
-
-        // Everything else: normal client area
-        *result = HTCLIENT;
-        return true;
-    }
-    return QMainWindow::nativeEvent(eventType, message, result);
-}
-#endif
 
 // ══════════════════════════════════════════════════════════════════════
 // PDF RE-RASTER (Chromium-style sharp-on-zoom)

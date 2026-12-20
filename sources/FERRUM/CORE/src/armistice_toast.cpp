@@ -13,6 +13,8 @@
 #include <QDateTime>
 #include <QFocusFrame>
 #include <QKeyEvent>
+#include <QAbstractSpinBox>
+#include <QComboBox>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QRegularExpression>
@@ -630,19 +632,28 @@ ComputingGuard::~ComputingGuard()
 
 bool handleStandardKeys(QMainWindow* window, QKeyEvent* event,
                         KeybindingOverlay* overlay,
-                        int* escCount, qint64* lastEscTime)
+                        int* escCount, qint64* lastEscTime, bool closeOnX)
 {
-    int key = event->key();
+    const int key = event->key();
+    const bool question = key == Qt::Key_Question && overlay;
+    if (!question && key != Qt::Key_F && key != Qt::Key_F11 &&
+        key != Qt::Key_Escape && !(key == Qt::Key_X && closeOnX)) return false;
+    const auto mods = event->modifiers();
+    if (mods != Qt::NoModifier && !(question && mods == Qt::ShiftModifier)) return false;
 
-    // '?' → toggle keybinding overlay. Don't fire when the user is
-    //  typing in a text field — '?' is a legitimate character there.
-    if (key == Qt::Key_Question && overlay) {
-        QWidget* fw = QApplication::focusWidget();
-        const bool inTextField = fw && (
-            qobject_cast<QLineEdit*>(fw) ||
-            qobject_cast<QTextEdit*>(fw) ||
-            qobject_cast<QPlainTextEdit*>(fw));
-        if (inTextField) return false;
+    // Editors can ignore a key at their input limit. Never let that
+    // propagated keystroke close or maximize their containing window.
+    if (question || key == Qt::Key_F || key == Qt::Key_X) {
+        for (auto *fw = window->focusWidget(); fw && fw != window; fw = fw->parentWidget()) {
+            auto *combo = qobject_cast<QComboBox *>(fw);
+            if (qobject_cast<QLineEdit *>(fw) || qobject_cast<QTextEdit *>(fw) ||
+                qobject_cast<QPlainTextEdit *>(fw) || qobject_cast<QAbstractSpinBox *>(fw) ||
+                (combo && combo->isEditable()) || fw->testAttribute(Qt::WA_InputMethodEnabled))
+                return false;
+        }
+    }
+    if (event->isAutoRepeat()) return true;
+    if (question) {
         overlay->toggle();
         return true;
     }
@@ -666,8 +677,7 @@ bool handleStandardKeys(QMainWindow* window, QKeyEvent* event,
         return true;
     }
 
-    // 'X' → close
-    if (key == Qt::Key_X && !(event->modifiers() & Qt::ControlModifier)) {
+    if (key == Qt::Key_X && closeOnX) {
         window->close();
         return true;
     }
@@ -697,6 +707,7 @@ bool handleStandardKeys(QMainWindow* window, QKeyEvent* event,
             }
             *lastEscTime = now;
             if (*escCount >= 2) {
+                *escCount = 0;
                 window->close();
                 return true;
             }

@@ -106,8 +106,14 @@ public:
     /* flat: UTILIS flat-mode chrome — render the cosmo glyph + alchemical
        window controls in argent monochrome instead of the GRADUS identity
        color. Default false keeps every studio/full app unchanged. */
+    static constexpr int BAR_HEIGHT = 35;
+    static constexpr int TOP_GRIP_HEIGHT = 4;
+    // Custom leaves that one signal for the host. Direct skips the animation.
+    enum class Actions { Standard, CustomMaximize, CustomClose, DirectMaximize, DirectClose };
+
     explicit ArmisticeTitleBar(QMainWindow* parent, const QString& title,
-                               const QString& identityLat, bool flat = false);
+                               const QString& identityLat, bool flat = false,
+                               Actions actions = Actions::Standard);
     void setTitle(const QString& text);
     void setInteractiveMotionEnabled(bool enabled);
 
@@ -188,7 +194,6 @@ private:
     bool m_releaseCursorPxValid = false;
     bool m_releaseTopMaximize = false;
 
-    static constexpr int BAR_HEIGHT = 35;
 };
 
 // ── Divider ────────────────────────────────────────────────────────
@@ -357,8 +362,15 @@ private:
     bool   m_dragging = false;
 };
 
-// Apply frameless setup to a QMainWindow (flags + 8 edge grips)
-void armisticeFramelessSetup(QMainWindow* window);
+// Only handle keys that reach the main window. A studio with contextual
+// Escape (cancel, back, dismiss) owns Escape. Closing with X is opt-in.
+enum class WindowKey : unsigned {
+    Manual = 0, MaximizeF = 1, MaximizeF11 = 2, Escape = 4, CloseX = 8,
+    Maximize = MaximizeF | MaximizeF11, Standard = Maximize | Escape
+};
+Q_DECLARE_FLAGS(WindowKeys, WindowKey)
+Q_DECLARE_OPERATORS_FOR_FLAGS(WindowKeys)
+void armisticeFramelessSetup(QMainWindow* window, WindowKeys keys = WindowKey::Standard);
 
 // Center a fresh standalone window in the launch monitor's available area.
 // Also honors the explicit QA screen override.

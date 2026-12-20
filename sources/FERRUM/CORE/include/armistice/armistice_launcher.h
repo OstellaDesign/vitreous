@@ -17,6 +17,7 @@
 #include <QColor>
 #include <QGraphicsOpacityEffect>
 #include <memory>
+#include <functional>
 
 class QPainter;
 
@@ -122,5 +123,11 @@ private:
     // Detach lifecycle callbacks before other members and QWidget tear down.
     std::unique_ptr<QObject> m_animationObserver;
 };
+
+namespace Armistice {
+// Runs a single-launch studio. The caller retains its launcher and any
+// special argument handling. The factory transfers the top-level window.
+int runApp(ArmisticeLauncher& launcher, std::function<QMainWindow*(const QString&)> factory);
+}
 
 #endif

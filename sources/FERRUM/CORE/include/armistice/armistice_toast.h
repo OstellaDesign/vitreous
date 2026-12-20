@@ -99,11 +99,12 @@ namespace ArmisticeGeometry {
 
 // ── Standard Key Handler ───────────────────────────────────────────────
 // Returns true if the key was handled. Call from keyPressEvent().
-// Handles: ? (keybinding overlay), F/F11 (fullscreen), X (close),
+// Handles: ? (keybinding overlay), F/F11 (fullscreen), X (explicit opt-in only),
 //          Esc (exit fullscreen/maximize, or double-Esc close).
 bool handleStandardKeys(QMainWindow* window, QKeyEvent* event,
                         KeybindingOverlay* overlay = nullptr,
-                        int* escCount = nullptr, qint64* lastEscTime = nullptr);
+                        int* escCount = nullptr, qint64* lastEscTime = nullptr,
+                        bool closeOnX = false);
 
 // ── Computing Guard (RAII) ─────────────────────────────────────────────
 // Shows CosmoGlyphSpinner + wait cursor on construction,

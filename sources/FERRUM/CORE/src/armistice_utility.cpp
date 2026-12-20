@@ -4,6 +4,7 @@
  * ARMISTICE Protocol // CORE
  */
 
+#include "armistice/armistice_export_notice.h"
 #include "armistice/armistice_utility.h"
 
 #include "armistice/armistice_accessibility.h"
@@ -390,7 +391,7 @@ ArmisticeUtilityWindow::ArmisticeUtilityWindow(const QString& appName,
     setMinimumSize(440, 320);
     resize(560, 480);
     setAcceptDrops(true);
-    armisticeFramelessSetup(this);
+    armisticeFramelessSetup(this, WindowKey::Manual);
     setStatusBar(nullptr);
 
     // Flat mode drops the GRADUS identity for argent — and since the well,
@@ -407,14 +408,9 @@ ArmisticeUtilityWindow::ArmisticeUtilityWindow(const QString& appName,
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
-    m_titleBar = new ArmisticeTitleBar(this, m_appName, m_identityLat, m_flat);
+    m_titleBar = new ArmisticeTitleBar(this, m_appName, m_identityLat, m_flat,
+                                       ArmisticeTitleBar::Actions::CustomClose);
     root->addWidget(m_titleBar);
-    connect(m_titleBar, &ArmisticeTitleBar::minimizeClicked, this,
-            [this]() { ArmisticeAnim::minimize(this); });
-    connect(m_titleBar, &ArmisticeTitleBar::maximizeClicked, this, [this]() {
-        if (isMaximized()) ArmisticeAnim::unmaximize(this);
-        else               ArmisticeAnim::maximize(this);
-    });
     connect(m_titleBar, &ArmisticeTitleBar::closeClicked, this, [this]() {
         /* FLICKER FIX: while a job runs the close is vetoed in closeEvent.
            Running the close FADE in that case dims the window then snaps it
@@ -989,6 +985,7 @@ void ArmisticeUtilityWindow::onBrowse() {
 }
 
 void ArmisticeUtilityWindow::keyPressEvent(QKeyEvent* ev) {
+    if (ev->key() == Qt::Key_Escape && ev->isAutoRepeat()) return;
     if (ev->key() == Qt::Key_Escape) {
         if (m_busy.load()) {
             m_cancel.store(true);
@@ -996,7 +993,7 @@ void ArmisticeUtilityWindow::keyPressEvent(QKeyEvent* ev) {
                 this, QStringLiteral("%1 cancellation requested").arg(m_appName));
             return;
         }
-        ArmisticeAnim::closeFade(this);
+        Armistice::confirmEscape(this, ev);
         return;
     }
     if ((ev->key() == Qt::Key_Return || ev->key() == Qt::Key_Enter)

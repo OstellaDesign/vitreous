@@ -21,6 +21,7 @@
 #include <QFont>
 #include <QFontMetrics>
 #include <QFrame>
+#include <QPointer>
 #include <cmath>
 
 // Identity-derived button colors -- computed in constructor from C1/C2
@@ -554,4 +555,23 @@ void ArmisticeLauncher::mouseMoveEvent(QMouseEvent* event) {
     if (m_dragging && (event->buttons() & Qt::LeftButton)) {
         move(event->globalPosition().toPoint() - m_dragPos);
     }
+}
+
+int Armistice::runApp(ArmisticeLauncher& launcher,
+                      std::function<QMainWindow*(const QString&)> factory)
+{
+    QPointer<QMainWindow> studio;
+    const auto connection = QObject::connect(&launcher, &ArmisticeLauncher::launched,
+        &launcher, [&](const QString& path) {
+            studio = factory(path);
+            if (!studio) return;
+            studio->setAttribute(Qt::WA_DeleteOnClose);
+            studio->show();
+        }, Qt::SingleShotConnection);
+    launcher.show();
+    const int result = QApplication::exec();
+    QObject::disconnect(connection);
+    // An explicit application quit can bypass the window's close event.
+    delete studio.data();
+    return result;
 }

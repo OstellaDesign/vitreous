@@ -5,11 +5,9 @@
  * The Snap-Layouts dance: returning HTMAXBUTTON from WM_NCHITTEST puts
  * the maximize button in non-client territory, so Qt mouse events STOP
  * arriving there. The filter therefore also drives the button's visuals
- * (hover glide, press, click) from the WM_NC* message stream. Apps with
- * their own nativeEvent() WM_NCHITTEST handlers (egregore, aranea,
- * ananke, primordium, vitreous) are unaffected: this filter claims ONLY
- * the max-button rect and yields everything else, and app handlers run
- * after app-global filters for whatever we didn't consume.
+ * (hover glide, press, click) from the WM_NC* message stream.
+ * Only the maximize button consumes non-client messages. Its native
+ * hit rectangle excludes the top edge while the resize grips are active.
  */
 
 #ifdef _WIN32
@@ -120,7 +118,7 @@ public:
                 if (result) *result = HTMAXBUTTON;   // Win11 Snap flyout
                 return true;
             }
-            return false;   // everything else: Qt + app handlers proceed
+            return false;   // Qt handles the grips and remaining content
         }
 
         case WM_NCMOUSEMOVE: {

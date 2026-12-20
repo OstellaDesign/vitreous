@@ -74,7 +74,7 @@ VitreousWorkspace::VitreousWorkspace(QWidget* parent)
     setWindowTitle(QStringLiteral("VITREOUS // The Interpreter"));
     setAccessibleName(QStringLiteral("Vitreous document workspace"));
     applyWindowPreset(this, WindowPreset::Canvas);
-    armisticeFramelessSetup(this);
+    armisticeFramelessSetup(this, WindowKey::Manual);
     setStatusBar(nullptr);
     setAcceptDrops(true);
     setStyleSheet(Armistice::mainWindowCss());
@@ -86,15 +86,12 @@ VitreousWorkspace::VitreousWorkspace(QWidget* parent)
     layout->setSpacing(0);
 
     m_titleBar = new ArmisticeTitleBar(this, QStringLiteral("VITREOUS"),
-                                      QStringLiteral("INTERPRES"));
+                                      QStringLiteral("INTERPRES"), false,
+                                       ArmisticeTitleBar::Actions::CustomMaximize);
     m_titleBar->setObjectName(QStringLiteral("vitreousWorkspaceTitleBar"));
     layout->addWidget(m_titleBar);
-    connect(m_titleBar, &ArmisticeTitleBar::minimizeClicked, this,
-            [this] { ArmisticeAnim::minimize(this); });
     connect(m_titleBar, &ArmisticeTitleBar::maximizeClicked,
             this, &VitreousWorkspace::toggleExpanded);
-    connect(m_titleBar, &ArmisticeTitleBar::closeClicked, this,
-            [this] { ArmisticeAnim::closeFade(this); });
 
     m_tabs = new DocumentTabs(m_body);
     m_tabs->setObjectName(QStringLiteral("vitreousDocumentTabs"));
@@ -485,35 +482,3 @@ void VitreousWorkspace::dropEvent(QDropEvent* event)
         event->acceptProposedAction();
     }
 }
-
-#ifdef Q_OS_WIN
-bool VitreousWorkspace::nativeEvent(const QByteArray& eventType, void* message,
-                                    qintptr* result)
-{
-    auto* msg = static_cast<MSG*>(message);
-    if (msg->message == WM_NCHITTEST) {
-        if (isMaximized() || isFullScreen()) {
-            *result = HTCLIENT;
-            return true;
-        }
-        POINT point {GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam)};
-        ScreenToClient(msg->hwnd, &point);
-        RECT client;
-        GetClientRect(msg->hwnd, &client);
-        const int titleHeight = m_titleBar ? m_titleBar->height() : 35;
-        constexpr int border = 6;
-        const bool left = point.x < border;
-        const bool right = point.x >= client.right - border;
-        const bool bottom = point.y >= client.bottom - border;
-        if (point.y < titleHeight) *result = HTCLIENT;
-        else if (bottom && left) *result = HTBOTTOMLEFT;
-        else if (bottom && right) *result = HTBOTTOMRIGHT;
-        else if (bottom) *result = HTBOTTOM;
-        else if (left && point.y > titleHeight + border) *result = HTLEFT;
-        else if (right && point.y > titleHeight + border) *result = HTRIGHT;
-        else *result = HTCLIENT;
-        return true;
-    }
-    return QMainWindow::nativeEvent(eventType, message, result);
-}
-#endif

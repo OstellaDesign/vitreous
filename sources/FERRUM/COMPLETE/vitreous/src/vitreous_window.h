@@ -76,10 +76,6 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void showEvent(QShowEvent* event) override;
 
-#ifdef _WIN32
-    bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
-#endif
-
 private slots:
     // Chromium-style PDF re-rasterization: re-render the current page at
     // whatever effective zoom the user has scrolled to, so text stays sharp

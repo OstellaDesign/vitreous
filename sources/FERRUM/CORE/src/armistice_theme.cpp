@@ -691,6 +691,42 @@ QString buttonCss(const QColor& accent, const QString& sel) {
 // fleet's sliders read as one instrument (cf. the sidebar-consistency sweep).
 // The handle is a near-void core + accent ring rather than a solid fill, so it
 // stays legible against any identity colour. Cached like buttonCss.
+QString labelCss(LabelRole role, const QColor& color, int pixels, int weight, double tracking) {
+    const bool mono = role == LabelRole::MonoStat;
+    QString css = QStringLiteral("font-family:%1;font-size:%2px;color:%3;background:transparent;")
+        .arg(QString::fromLatin1(mono ? Fonts::MONO_CHAIN : Fonts::BODY_CHAIN))
+        .arg(pixels).arg(toHex(color));
+    if (role == LabelRole::Caption)
+        css += QStringLiteral("font-weight:%1;letter-spacing:%2px;").arg(weight).arg(tracking);
+    if (mono) css += QStringLiteral("border:none;");
+    return css;
+}
+
+QString segmentedButtonCss(const QColor& accent, const QString& focus, bool primary,
+                           SegmentStyle style) {
+    const bool tinted = style == SegmentStyle::Tinted;
+    const QColor surface = primary ? blend(Palette::SERAPH, accent, tinted ? .13 : .14)
+                                   : Palette::SERAPH;
+    const QString edge = toHex(blend(Palette::SERAPH, accent, tinted ? .55 : .44));
+    return QStringLiteral(
+        "QPushButton {font-family:'Inter','Segoe UI';font-size:12px;font-weight:%1;"
+        "color:%2;background:%3;border:1px solid %4;border-radius:3px;%10}"
+        "QPushButton:hover {background:%5;}"
+        "QPushButton:checked {color:%6;%11border-color:%7;}"
+        "QPushButton:pressed {background:%8;}"
+        "QPushButton:focus {border-color:%9;}")
+        .arg(primary ? QStringLiteral("700") : QStringLiteral("600"),
+             toHex(Palette::PRUINA), toHex(surface),
+             primary ? edge : toHex(Palette::EIGENGRAU),
+             toHex(blend(surface, accent, tinted ? .11 : .10)),
+             tinted ? ensureContrast(accent, Palette::SERAPH, 4.5) : toHex(accent), edge,
+             toHex(blend(surface, accent, tinted ? .21 : .19)), focus)
+        .arg(tinted ? QStringLiteral("padding:5px 8px;")
+                    : QStringLiteral("letter-spacing:0.25px;padding:5px 10px;"))
+        .arg(tinted ? QStringLiteral("background:%1;").arg(toHex(blend(surface, accent, .11)))
+                    : QString());
+}
+
 QString sliderCss(const QColor& accent) {
     static QMutex cacheMu;
     static QHash<quint64, QString> cache;

@@ -417,6 +417,43 @@ private:
     QPropertyAnimation* m_anim = nullptr;
 };
 
+/* Single labeled slider with live value readout. Fixed-point internal
+ * (int slider value / 10^decimals = real). */
+class ParamSlider : public QWidget {
+    Q_OBJECT
+public:
+    void setAccent(const QColor &accent);
+    ParamSlider(const QString &label, double value,
+                double minV, double maxV, int decimals = 4,
+                QWidget *parent = nullptr);
+
+    double value() const;
+    void   resetToDefault();
+
+signals:
+    void changed();
+
+private slots:
+    void onSliderChanged(int v);
+
+private:
+    QSlider *m_slider = nullptr;
+    QLabel  *m_value  = nullptr;
+    int      m_default = 0;
+    int      m_decimals = 4;
+    double   m_scale = 10000.0;
+};
+
+// For mapped parameters the studio owns the conversion (e.g. asinh or
+// a preset-dependent range). Retain the supplied slider and its signals.
+struct SliderRow {
+    static QWidget* readout(QSlider* slider, QLabel* value, int valueWidth,
+                            QLabel* label = nullptr, bool fixedWidth = false);
+    static QWidget* editable(QSlider* slider, QLabel* label, QLineEdit* input,
+                             bool compact = false);
+    static QSlider* labeled(QVBoxLayout* target, const QString& name, int maximum);
+};
+
 // ── ArmisticeStatusBar ────────────────────────────────────────────────
 // Minimal status strip: left text + right coordinates/dims.
 
@@ -426,6 +463,8 @@ public:
     explicit ArmisticeStatusBar(QWidget* parent = nullptr);
     void setStatus(const QString& text);
     void setRight(const QString& text);
+    static void setPhaseColor(QLabel* label, const QColor& color,
+                              int weight = 700, double tracking = 2.0);
 
 private:
     QLabel* m_leftLbl = nullptr;
