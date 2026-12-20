@@ -89,7 +89,6 @@ ArmisticeLauncher::ArmisticeLauncher(
     m_localEps = DELTA_ENT * m_kPetals;
     m_localHum = OMEGA_HUM * (1.0 + (asciiSum % 5) / 50.0);
 
-    m_baseTitleText = title;
 
     // Window setup
     resize(650, 420);
@@ -280,19 +279,19 @@ void ArmisticeLauncher::buildUi(const QString& title, const QString& subtitle,
     layout->addWidget(foot);
 }
 
-QString ArmisticeLauncher::gradientHtml(const QString& text, double alpha) const {
+QString ArmisticeLauncher::gradientHtml(const QString& text) const {
     // Matches Python: font-size: 20px, font-weight: bold, letter-spacing: 2px
     QString html;
-    int len = text.length();
-    for (int i = 0; i < len; ++i) {
+    const auto len = text.length();
+    for (qsizetype i = 0; i < len; ++i) {
         QChar ch = text[i];
         if (ch == ' ') { html += " "; continue; }
         double ratio = (len > 1) ? static_cast<double>(i) / (len - 1) : 0.0;
         int r = static_cast<int>(m_c1.red()   * (1 - ratio) + m_c2.red()   * ratio);
         int g = static_cast<int>(m_c1.green() * (1 - ratio) + m_c2.green() * ratio);
         int b = static_cast<int>(m_c1.blue()  * (1 - ratio) + m_c2.blue()  * ratio);
-        html += QString("<span style='color: rgba(%1,%2,%3,%4);'>%5</span>")
-                    .arg(r).arg(g).arg(b).arg(alpha).arg(ch);
+        html += QString("<span style='color: rgb(%1,%2,%3);'>%4</span>")
+                    .arg(r).arg(g).arg(b).arg(QString(ch).toHtmlEscaped());
     }
     // Title stays bold (700) in Inter (qrc-bundled via loadBundledFonts).
     return QString("<div style='font-size: 20px; font-weight: 700; letter-spacing: 2px; "
@@ -312,8 +311,9 @@ void ArmisticeLauncher::finishEntrance() {
     m_centralOpacity->setEnabled(false);
     if (m_btnLoad) m_btnLoad->setCursor(Qt::PointingHandCursor);
     if (m_btnQuit) m_btnQuit->setCursor(Qt::PointingHandCursor);
-    if (m_titleLabel && m_titleAlphaKey != 256) {
-        m_titleLabel->setText(gradientHtml(m_baseTitleText));
+    if (m_titleOpacity) {
+        m_titleLabel->setGraphicsEffect(nullptr); // QLabel owns and deletes it.
+        m_titleOpacity = nullptr;
         m_titleAlphaKey = 256;
     }
     if (changed) update();
@@ -374,17 +374,16 @@ void ArmisticeLauncher::tickPulse() {
     }
     m_pulsePhase += 0.08;
     const double alpha = 0.825 + 0.175 * std::sin(m_pulsePhase);
-    /* Cache quantized alpha per launcher: a process-wide alpha-only cache
-       leaks the first launcher's title and identity gradient into later ones.
-       The integer key bounds this instance's cache to at most 257 entries. */
+    // Only composite the title after the entrance effect on its parent
+    // has finished. The rich text and its layout stay fixed.
     if (!m_titleLabel) return;
     const int key = qBound(0, int(alpha * 256.0), 256);
     if (key == m_titleAlphaKey) return;
-    auto it = m_pulseHtmlCache.constFind(key);
-    if (it == m_pulseHtmlCache.constEnd()) {
-        it = m_pulseHtmlCache.insert(key, gradientHtml(m_baseTitleText, key / 256.0));
+    if (!m_titleOpacity) {
+        m_titleOpacity = new QGraphicsOpacityEffect(m_titleLabel);
+        m_titleLabel->setGraphicsEffect(m_titleOpacity);
     }
-    m_titleLabel->setText(it.value());
+    m_titleOpacity->setOpacity(key / 256.0);
     m_titleAlphaKey = key;
 }
 

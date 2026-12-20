@@ -260,7 +260,14 @@ target_link_libraries(armistice_core PUBLIC
 )
 
 target_compile_options(armistice_core PRIVATE
-    /Zc:__cplusplus /permissive- /W3 /utf-8
+    /Zc:__cplusplus /permissive- /W4 /utf-8
+)
+
+# Keep the precompiled headers private to CORE.
+target_precompile_headers(armistice_core PRIVATE
+    <QString> <QStringList> <QFileInfo> <QDir> <QSettings> <QJsonObject>
+    <QApplication> <QWidget> <QMainWindow> <QPainter> <QLabel> <QPushButton>
+    <QLayout> <QTimer> <QEvent> <QPointer>
 )
 
 include(CTest)
@@ -396,6 +403,7 @@ ${_armistice_corpus_resource}${_armistice_sample_resource}    <file alias=\"font
 qt6_add_resources(ARMISTICE_CORE_RES
     "${CMAKE_CURRENT_BINARY_DIR}/armistice_core.qrc"
 )
+set_source_files_properties(${ARMISTICE_CORE_RES} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 target_sources(armistice_core PRIVATE ${ARMISTICE_CORE_RES})
 
 if(BUILD_TESTING)

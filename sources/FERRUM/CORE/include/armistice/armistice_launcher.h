@@ -16,7 +16,6 @@
 #include <QTimer>
 #include <QColor>
 #include <QGraphicsOpacityEffect>
-#include <QHash>
 #include <memory>
 
 class QPainter;
@@ -58,7 +57,7 @@ private slots:
 
 private:
     void buildUi(const QString& title, const QString& subtitle, const QString& launchText);
-    QString gradientHtml(const QString& text, double alpha = 1.0) const;
+    QString gradientHtml(const QString& text) const;
     void syncMotionState();
     void finishEntrance();
 
@@ -84,9 +83,7 @@ private:
     double m_fadeVal = 0.0;
     double m_pulsePhase = 0.0;
 
-    // Title text (stored for pulse animation)
-    QString m_baseTitleText;
-    QHash<int, QString> m_pulseHtmlCache;
+    QGraphicsOpacityEffect* m_titleOpacity = nullptr;
     int m_titleAlphaKey = 256;
 
     // UI elements
