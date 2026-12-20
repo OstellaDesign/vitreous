@@ -232,6 +232,23 @@ void AlchemicalButton::setIdentity(const QColor& c1) {
         m_patina = QColor::fromHslF(h, patSat, patLight);
     }
 
+    // The thinnest strokes lose contrast to antialiasing. Keep the
+    // identity hue and saturation, adjusting only resting lightness.
+    static const double minInk =
+        3.4 * (Armistice::relativeLuminance(QColor(0x18,0x14,0x1b)) + 0.05) - 0.05;
+    if (Armistice::relativeLuminance(m_patina) < minInk) {
+        float hue, saturation, low;
+        m_patina.getHslF(&hue, &saturation, &low);
+        float high = 1.0f;
+        for (int i = 0; i < 12; ++i) {
+            const float mid = (low + high) * 0.5f;
+            const auto test = QColor::fromHslF(hue, saturation, mid);
+            if (Armistice::relativeLuminance(test) < minInk) low = mid;
+            else high = mid;
+        }
+        m_patina = QColor::fromHslF(hue, saturation, high);
+    }
+
     // Per-element hover/press backgrounds -- use ELEMENT color, not identity color
     // (matches Python lines 634-645: each element has its own bg tint)
     // DO NOT override m_bgHover/m_bgPress with identity -- they stay element-specific

@@ -4,7 +4,7 @@ VITREOUS is a portable Windows viewer for mixed project folders. Open a photo, P
 
 ## Download
 
-Download `vitreous.exe` from the [Windows x64 preview release](https://github.com/OstellaDesign/vitreous/releases/tag/v0.1.4). Save it to a folder you can write to and run it directly. VITREOUS creates a `data` folder beside the EXE for settings and its decoder cache.
+Download `vitreous.exe` from the [Windows x64 preview release](https://github.com/OstellaDesign/vitreous/releases/tag/v0.1.5). Save it to a folder you can write to and run it directly. VITREOUS creates a `data` folder beside the EXE for settings and its decoder cache.
 
 ## File formats
 
