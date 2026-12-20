@@ -46,7 +46,10 @@ class AlchemicalButton : public QToolButton {
 public:
     enum Element { WATER, FIRE, EARTH, AIR };
 
-    explicit AlchemicalButton(Element elem, QWidget* parent = nullptr);
+    enum class Backdrop { Button, Parent };
+    explicit AlchemicalButton(Element elem, QWidget* parent = nullptr,
+                              Backdrop backdrop = Backdrop::Button);
+    QColor interactionBackground() const;
     void setIdentity(const QColor& c1);
 
     /* UTILIS flat mode: pin the glyph to pure neutral argent, bypassing the
@@ -82,6 +85,7 @@ private:
     // Per-element colors
     QColor m_hoverColor;
     QColor m_pressColor;
+    bool m_parentBackdrop = false;
     QColor m_bgHover;
     QColor m_bgPress;
     bool m_hovered = false;

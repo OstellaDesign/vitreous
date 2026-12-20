@@ -183,12 +183,8 @@ void KeybindingOverlay::relayout()
 
 bool KeybindingOverlay::eventFilter(QObject* obj, QEvent* event)
 {
-    /* Re-position when ANY parent geometry / visibility shift might have
-       moved us. Previously this gated on isVisible(), which dropped the
-       Resize event during a maximize→normal transition and left the
-       overlay floating at its pre-transition rect. Relayout while
-       hidden is a cheap recompute that keeps the next show() crisp. */
-    if (obj == parentWidget()) {
+    // toggle() always rebuilds against the latest size before showing.
+    if (obj == parentWidget() && isVisible()) {
         switch (event->type()) {
         case QEvent::Resize:
         case QEvent::Move:
@@ -196,7 +192,7 @@ bool KeybindingOverlay::eventFilter(QObject* obj, QEvent* event)
         case QEvent::WindowStateChange:
             // Defer to the next event-loop tick so any in-flight layout
             // pass on the parent has fully settled before we read its size.
-            QTimer::singleShot(0, this, &KeybindingOverlay::relayout);
+            QTimer::singleShot(0, this, [this] { if (isVisible()) relayout(); });
             break;
         default:
             break;

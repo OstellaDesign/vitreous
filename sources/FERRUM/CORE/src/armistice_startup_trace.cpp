@@ -72,6 +72,13 @@ bool validPhaseName(const QString& phase)
     return pattern.match(phase).hasMatch();
 }
 
+// The resource constructor runs before QApplication. Keep timestamps here
+// until the first application phase can safely resolve and write the receipt.
+QMap<QString, qint64>& earlyPhases() {
+    static QMap<QString, qint64> phases;
+    return phases;
+}
+
 class StartupTraceState {
 public:
     StartupTraceState()
@@ -84,6 +91,7 @@ public:
                             .completeBaseName()
                             .toUpper();
         }
+        m_phases = earlyPhases();
         m_phases.insert(QStringLiteral("linked_core"), kLinkedCore100ns);
     }
 
@@ -267,6 +275,10 @@ void installStartupTrace(QWidget* widget, StartupSurface surface)
 void markStartupPhase(const QString& phase)
 {
     if (!startupTraceEnabled()) return;
+    if (!QCoreApplication::instance()) {
+        if (validPhaseName(phase)) earlyPhases().insert(phase, wallClock100ns());
+        return;
+    }
     traceState().mark(phase.trimmed());
 }
 

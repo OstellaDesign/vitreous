@@ -58,6 +58,7 @@ bool verifyWindowRuntime(const QString& modelFixture, const QString& pdfFixture,
     original.fill(QColor("#C03050"));
     if (!require(original.save(imagePath, "PPM"), "image fixture")) return false;
     VitreousWindow window(imagePath);
+    awaitVitreousLoad(window);
     if (!require(window.findChildren<QOpenGLWidget*>().isEmpty() &&
                  VitreousWindowProbe::output(window).toImage().pixelColor(0, 0) == QColor("#C03050"),
                  "raster view must have no GL child and correct copy/print pixels")) return false;
@@ -100,6 +101,7 @@ bool verifyWindowRuntime(const QString& modelFixture, const QString& pdfFixture,
                  !VitreousWindowProbe::output(window).isNull(),
                  "text file inherited a previous PDF clipboard selection")) return false;
     VitreousWindowProbe::open(window, imagePath);
+    awaitVitreousLoad(window);
     if (!require(hud->isHidden(), "opening a new image must preserve the hidden HUD choice")) return false;
     QPixmap left(80, 40), right(80, 40);
     left.fill(QColor("#C03050")); right.fill(QColor("#20B060"));
@@ -122,6 +124,7 @@ bool verifyWindowRuntime(const QString& modelFixture, const QString& pdfFixture,
                      .convertToFormat(original.format()) == original,
                  "V must exit comparison without starting a new comparison")) return false;
     VitreousWindowProbe::open(window, imagePath);
+    awaitVitreousLoad(window);
     if (!require(window.findChildren<QOpenGLWidget*>().isEmpty() &&
                  VitreousWindowProbe::output(window).size() == QSize(80, 40),
                  "single-image recovery after comparison")) return false;
@@ -155,6 +158,7 @@ bool verifyWindowGraphics(const QString& modelFixture, const QString& pdfFixture
         loop.exec();
     };
     VitreousWindow window(imagePath);
+    awaitVitreousLoad(window);
     window.resize(640, 480);
     window.setAttribute(Qt::WA_ShowWithoutActivating);
     window.show();
@@ -183,6 +187,7 @@ bool verifyWindowGraphics(const QString& modelFixture, const QString& pdfFixture
                      !window.grab().isNull() && !VitreousWindowProbe::output(window).isNull(),
                      "PDF capture after removing model failed")) return false;
         VitreousWindowProbe::open(window, imagePath);
+    awaitVitreousLoad(window);
         draw();
         const QImage captured = window.grab().toImage();
         int imagePixels = 0;

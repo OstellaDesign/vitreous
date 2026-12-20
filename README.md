@@ -4,7 +4,7 @@ VITREOUS is a portable Windows viewer for mixed project folders. Open a photo, P
 
 ## Download
 
-Download `vitreous.exe` from the [Windows x64 preview release](https://github.com/OstellaDesign/vitreous/releases/tag/v0.1.1). Save it to a folder you can write to and run it directly. VITREOUS creates a `data` folder beside the EXE for settings and its decoder cache.
+Download `vitreous.exe` from the [Windows x64 preview release](https://github.com/OstellaDesign/vitreous/releases/tag/v0.1.2). Save it to a folder you can write to and run it directly. VITREOUS creates a `data` folder beside the EXE for settings and its decoder cache.
 
 ## File formats
 
@@ -26,6 +26,11 @@ Use **All Files** in the file picker if a recognized extension is hidden by the 
 - Press **V** on one image, choose a second image, and press **V** again to compare them. Press **E** for metadata or **H** for the histogram.
 - Press **Ctrl+F** to find text in a PDF, or **C** to switch between single-page and continuous viewing.
 - Open an OBJ or STL model and drag to orbit. Press **W** for wireframe or **G** for the grid.
+
+- Use **+** and **−** to zoom. **R** and **0** reset the view while keeping your place in a PDF.
+- **Home** and **End** jump to the first and last pages or files. **Ctrl+G** goes to a PDF page by number.
+- **1** through **5** rate the current file. **Ctrl+0** clears the rating. The viewer asks before saving a `.vitreous_ratings.json` file in the viewed folder.
+- Close a tab with **Ctrl+W** or the fire symbol. The viewer remembers the HUD, filmstrip, text theme and scrolling mode.
 
 Press **?** in the viewer for the full shortcut list.
 

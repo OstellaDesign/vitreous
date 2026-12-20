@@ -62,7 +62,7 @@ static QImage toneMapHdr(float *data, int w, int h, int channels) {
 //  Public API
 // ---------------------------------------------------------------------------
 
-QPixmap StbLoader::load(const QString &path) {
+QImage StbLoader::load(const QString &path) {
     QFileInfo fi(path);
     QString ext = fi.suffix().toLower();
 
@@ -73,7 +73,7 @@ QPixmap StbLoader::load(const QString &path) {
         if (data) {
             QImage img = toneMapHdr(data, w, h, channels);
             stbi_image_free(data);
-            return QPixmap::fromImage(img);
+            return img;
         }
     }
 
@@ -84,7 +84,7 @@ QPixmap StbLoader::load(const QString &path) {
         if (data) {
             QImage img((const uchar *)data, desc.width, desc.height,
                        desc.width * 4, QImage::Format_RGBA8888);
-            QPixmap pix = QPixmap::fromImage(img.copy());
+            QImage pix = img.copy();
             free(data);
             return pix;
         }
@@ -99,7 +99,7 @@ QPixmap StbLoader::load(const QString &path) {
         if (ret == TINYEXR_SUCCESS && rgba) {
             QImage img = toneMapHdr(rgba, w, h, 4);
             free(rgba);
-            return QPixmap::fromImage(img);
+            return img;
         }
         if (err) FreeEXRErrorMessage(err);
     }
@@ -110,24 +110,13 @@ QPixmap StbLoader::load(const QString &path) {
         unsigned char *data = stbi_load(path.toUtf8().constData(), &w, &h, &channels, 4);
         if (data) {
             QImage img(data, w, h, w * 4, QImage::Format_RGBA8888);
-            QPixmap pix = QPixmap::fromImage(img.copy());
+            QImage pix = img.copy();
             stbi_image_free(data);
             return pix;
         }
     }
 
     // --- Generic stb_image fallback ---
-    {
-        int w, h, channels;
-        unsigned char *data = stbi_load(path.toUtf8().constData(), &w, &h, &channels, 4);
-        if (data) {
-            QImage img(data, w, h, w * 4, QImage::Format_RGBA8888);
-            QPixmap pix = QPixmap::fromImage(img.copy());
-            stbi_image_free(data);
-            return pix;
-        }
-    }
-
     return {};
 }
 

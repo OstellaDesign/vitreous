@@ -2,6 +2,7 @@
  * ARMISTICE THEME -- Implementation
  */
 
+#include "armistice/armistice_startup_trace.h"
 #include "armistice/armistice_theme.h"
 #include "armistice/armistice_paths.h"
 #include <QImage>
@@ -76,32 +77,11 @@ void applyApplicationIcon(QWidget* window) {
         window->setWindowIcon(icon);
 }
 
-bool prefersHighContrast() {
-    /* Dedicated deterministic seam for the isolated accessibility target.
-       It only forces the safe system-palette branch; it never disables an
-       OS-requested High Contrast mode. */
-    if (qEnvironmentVariableIntValue("ARMISTICE_TEST_HIGH_CONTRAST") == 1)
-        return true;
-#ifdef _WIN32
-    HIGHCONTRASTW highContrast{};
-    highContrast.cbSize = sizeof(highContrast);
-    if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(highContrast),
-                              &highContrast, 0)) {
-        return (highContrast.dwFlags & HCF_HIGHCONTRASTON) != 0;
-    }
-#endif
-    return false;
-}
-
-// Load the qrc-embedded Inter weights (OFL) so the fleet renders REAL Inter
-// regardless of what's installed -- Inter is not a Windows system font, so
-// without this the "Inter" family falls back to Segoe UI (which has no weight
-// heavier than Bold). Run-once; called early from the launcher ctor + the
-// frameless window setup so titles/labels resolve Inter (incl. Black 900).
 void loadBundledFonts() {
     static bool done = false;
     if (done) return;
     done = true;
+    markStartupPhase(QStringLiteral("fonts_begin"));
     for (const char* f : {
         ":/armistice/fonts/Inter_400Regular.ttf",
         ":/armistice/fonts/Inter_500Medium.ttf",
@@ -115,6 +95,7 @@ void loadBundledFonts() {
         const int id = QFontDatabase::addApplicationFont(QString::fromLatin1(f));
         if (id < 0) qWarning("Could not register bundled font %s", f);
     }
+    markStartupPhase(QStringLiteral("fonts_ready"));
 }
 
 // -- Palette --
@@ -1078,6 +1059,7 @@ QString narrowChipCss(const QColor& accent, const QString& sel) {
 }
 
 QString mundaneCss() {
+    markStartupPhase(QStringLiteral("stylesheet_begin"));
     // Global stylesheet: scrollbars, tooltips, sliders, line edits, combobox.
     // Exact port of armistice_mundane_css().
     QString ebony     = toHex(Expansion::VELUM());
@@ -1089,7 +1071,7 @@ QString mundaneCss() {
     QString text      = toHex(Theme::TEXT);
     int dr = Theme::DIM.red(), dg = Theme::DIM.green(), db = Theme::DIM.blue();
 
-    return QString(
+    const QString css = QString(
         // Scrollbar vertical
         "QScrollBar:vertical { background: %1; width: 6px; border: none; "
         "border-radius: 3px; margin: 4px 0; }"
@@ -1144,14 +1126,16 @@ QString mundaneCss() {
         "border-radius: 3px; padding: 8px 12px; "
         "font-family: %9; font-size: 13px; letter-spacing: 1px; }"
         "QComboBox:hover { border: 1px solid %3; }"
+        "QComboBox:focus { border: 1px solid %6; border-left: 2px solid %3; }"
         "QComboBox::drop-down { border: none; width: 20px; }"
         "QComboBox QAbstractItemView { background: %1; color: %7; "
         "border: 1px solid %2; "
         "selection-background-color: rgba(28,16,13,0.8); "
-        "selection-color: %7; outline: none; }"
-    ).arg(ebony, mossDim, moss, mossLight, dim, nervus, text)
-     .arg(Fonts::MONO_CHAIN)
-     .arg(dr).arg(dg).arg(db);
+        "selection-color: %6; outline: none; }"
+    ).arg(ebony, mossDim, moss, mossLight, dim, text, Fonts::MONO_CHAIN)
+     .arg(dr).arg(dg).arg(db) + sliderCss(Palette::VENENUM);
+    markStartupPhase(QStringLiteral("stylesheet_ready"));
+    return css;
 }
 
 /* ── graveMarkup ─────────────────────────────────────────────────────

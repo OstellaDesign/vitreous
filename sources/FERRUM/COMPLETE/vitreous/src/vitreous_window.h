@@ -9,6 +9,9 @@
 #ifndef VITREOUS_WINDOW_H
 #define VITREOUS_WINDOW_H
 
+#include <QCache>
+#include <atomic>
+#include <memory>
 #include <QMainWindow>
 #include <QLabel>
 #include <QVBoxLayout>
@@ -95,7 +98,17 @@ private:
     // frame tracks the artifact's aspect. Arrow-key playlist nav leaves it
     // false so viewport size stays stable while flipping through a folder.
     void loadCurrent(bool snapWindow = false);
-    QPixmap loadUniversalPixmap(const QString& path, QString* diagnostic);
+    void requestImage(const QString& path, bool snapWindow, bool prefetch = false);
+    void displayImage(const QImage& image, bool animated, bool snapWindow, const QString& diagnostic = {});
+    void refreshOverlays();
+    void rememberOption(const QString& key, bool value);
+    QCache<QString, QImage> m_neighbors{65536}; // KiB
+    std::shared_ptr<std::atomic_bool> m_cancelImages;
+    QString m_confirmedRatingDir;
+    bool m_pendingLoad = false;
+    bool m_preferContinuous = false;
+    bool m_printing = false;
+    QString m_printSource;
     void applyChameleon(const QPixmap& pixmap);
     void commitOrthusFrame(const QPixmap& pixmap, quint64 generation);
     void commitPageNavigationRender(const QImage& image, int page, int bucket,
@@ -220,7 +233,7 @@ private:
     float         m_continuousZoom = 2.0f;
     QTimer*       m_continuousVisTimer = nullptr;
     // Reusable gray placeholder cache -- one per unique page size.
-    QHash<QSize, QPixmap> m_placeholderCache;
+    QPixmap m_placeholder;
     // One continuous-mode worker at a time. The bridge wrapper's
     // QMutex (2026-05-10) makes concurrent renderPage calls safe, so
     // this is now a queue-management gate — it prevents redundant
@@ -303,11 +316,7 @@ private:
     QPixmap m_compareSlotA;
     Ratings m_ratings;
     GsRendererBridge m_gs;
-    RawRenderer m_raw;
-    AvifRenderer m_avif;
-    HeifRenderer m_heif;
     DjvuRenderer m_djvu;
-    JxlRenderer m_jxl;
     bool m_isGif = false;
     int m_rotation = 0;
     bool m_lightMode = false;

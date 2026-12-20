@@ -676,6 +676,7 @@ void ArmisticeDropdown::applyStyle() {
         "  font-weight: 700; font-size: 11px; letter-spacing: 1px;"
         "}"
         "QComboBox:hover { background: rgba(255,255,255,0.04); }"
+        "QComboBox:focus { border: 1px solid %2; border-left: 3px solid %2; padding: 9px 14px 9px 15px; }"
         "QComboBox::drop-down { border: none; width: 20px; }"
         "QComboBox QAbstractItemView {"
         "  color: %1;"
@@ -1368,6 +1369,7 @@ static QString identityCommonName(const QString& lat) {
         {"LUCERNA",      "THE LANTERN"},
         {"MERCURIUS",    "THE MESSENGER"},
         {"AURORA",       "THE DAWN"},
+        {"MYSTICUS",     "THE PROGNOSTICATOR"},
         // Theorem / hermetic principals
         {"NOVATOR",      "THE MAVERICK"},
         {"REGNATOR",     "THE SOVEREIGN"},

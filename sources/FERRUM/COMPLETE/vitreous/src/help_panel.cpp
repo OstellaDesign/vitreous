@@ -166,7 +166,7 @@ HelpPanel::HelpPanel(QWidget* parent) : QWidget(parent) {
             {"Ctrl O / F5", "OPEN FILES", "Select one or more files to open in tabs."},
             {"Ctrl Tab", "NEXT TAB", "Switch to the next open file without resetting its view."},
             {"Ctrl Shift Tab", "PREVIOUS TAB", "Switch to the previous open file."},
-            {"Ctrl W / X", "CLOSE TAB", "Close this tab, or click its fire symbol. The last tab closes the window."},
+            {"Ctrl W", "CLOSE TAB", "Close this tab, or click its fire symbol. The last tab closes the window."},
             {"Drag tab", "REORDER", "Drag a tab along the strip to change its position."},
             {"Explorer", "OPEN HERE", "Double-click a file in Explorer to add it here. A file already open selects its existing tab."}
         }, true);
@@ -179,11 +179,13 @@ HelpPanel::HelpPanel(QWidget* parent) : QWidget(parent) {
         {"Tab", "FILMSTRIP", "Show or hide the file filmstrip."},
         {"F5", "OPEN FILE", tabbed ? "Open more files in tabs." : "Open another file."}});
     section(left, "VIEWPORT", {
-        {"Ctrl wheel", "ZOOM", "Zoom image, text preview, or document page."},
+        {"+ / -", "ZOOM", "Zoom image, text preview, or page. Ctrl wheel also zooms."},
+        {"Home / End", "FIRST / LAST", "Jump to the first or last page or file."},
+        {"Ctrl G", "GO TO PAGE", "Jump to a page by number."},
         {"Wheel", "SCROLL / ZOOM", "Scroll a page; zoom a 3D model."},
         {"Space drag", "PAN 2D", "Pan the image or rendered page."},
         {"[ / ]", "ROTATE", "Rotate still images left or right."},
-        {"R", "RESET / RELOAD", "Reset the view and reload the current file."},
+        {"R / 0", "RESET VIEW", "Reset zoom and rotation without changing pages."},
         {"F / F11", "EXPAND", "Maximize or restore the viewer."}});
     section(left, "INSPECT", {
         {"I", "SHOW / HIDE HUD", "Show or hide the floating filename and status overlay; the bottom bar stays available."},
@@ -200,7 +202,7 @@ HelpPanel::HelpPanel(QWidget* parent) : QWidget(parent) {
         {"Drag", "SELECT TEXT", "Select text in single-page PDF mode; double-click selects a word."}});
     section(m_rightColumn, "META", {
         {"1\u20135", "RATE", "Rate the current file."},
-        {"0", "CLEAR + RESET", "Clear the current file rating and reset the view."},
+        {"Ctrl 0", "CLEAR RATING", "Remove the current rating. Writes require folder permission."},
         {"L", "TEXT THEME", "Light or dark background for text previews."},
         {"W / G", "WIRE / GRID", "Toggle 3D wireframe or reference grid."},
         {"Left drag", "3D ORBIT", "Orbit the 3D model."},
@@ -208,7 +210,7 @@ HelpPanel::HelpPanel(QWidget* parent) : QWidget(parent) {
     section(m_rightColumn, "OUTPUT", {
         {"Ctrl C", "COPY", "Copy PDF text selection when present; otherwise copy the current rendered content."},
         {"Ctrl P", "PRINT", "Print the current content."},
-        {"X", tabbed ? "CLOSE TAB" : "CLOSE VIEWER", tabbed
+        {"Ctrl W", tabbed ? "CLOSE TAB" : "CLOSE VIEWER", tabbed
             ? "Close this tab after dismissing help; the last tab closes the window."
             : "Close the viewer when help is dismissed."},
         {"?", "HELP", "Show or dismiss this help overlay."}});

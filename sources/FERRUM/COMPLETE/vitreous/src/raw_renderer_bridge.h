@@ -4,7 +4,7 @@
  */
 #pragma once
 
-#include <QPixmap>
+#include <QImage>
 #include <QString>
 
 class RawRenderer {
@@ -12,7 +12,7 @@ public:
     RawRenderer() = default;
     ~RawRenderer();
 
-    QPixmap decode(const QString& path);
+    QImage decode(const QString& path);
 
 private:
     bool ensureDll();

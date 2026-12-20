@@ -395,7 +395,6 @@ ${_armistice_corpus_resource}${_armistice_sample_resource}    <file alias=\"font
 ")
 qt6_add_resources(ARMISTICE_CORE_RES
     "${CMAKE_CURRENT_BINARY_DIR}/armistice_core.qrc"
-    OPTIONS --no-compress
 )
 target_sources(armistice_core PRIVATE ${ARMISTICE_CORE_RES})
 

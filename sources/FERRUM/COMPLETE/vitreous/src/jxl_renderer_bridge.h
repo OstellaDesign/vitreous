@@ -3,7 +3,7 @@
  */
 #pragma once
 
-#include <QPixmap>
+#include <QImage>
 #include <QString>
 
 class JxlRenderer {
@@ -11,7 +11,7 @@ public:
     JxlRenderer() = default;
     ~JxlRenderer();
 
-    QPixmap decode(const QString& path);
+    QImage decode(const QString& path);
 
 private:
     bool ensureDll();

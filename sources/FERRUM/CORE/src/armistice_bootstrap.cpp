@@ -6,6 +6,7 @@
  * AUTHOR: Star Seeker
  */
 
+#include "armistice/armistice_startup_trace.h"
 #include "armistice/armistice_bootstrap.h"
 #include "armistice/armistice_persistence.h"
 #include <QCoreApplication>
@@ -32,7 +33,11 @@
 // Q_INIT_RESOURCE calls.
 namespace {
     struct ArmisticeCoreResourceInit {
-        ArmisticeCoreResourceInit() { Q_INIT_RESOURCE(armistice_core); }
+        ArmisticeCoreResourceInit() {
+            Armistice::markStartupPhase(QStringLiteral("resources_begin"));
+            Q_INIT_RESOURCE(armistice_core);
+            Armistice::markStartupPhase(QStringLiteral("resources_ready"));
+        }
     };
     static ArmisticeCoreResourceInit s_armisticeCoreResourceInit;
 

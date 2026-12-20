@@ -271,7 +271,25 @@ int verifyVitreousTabs(QApplication& app, QString pdfFixture, QString modelFixtu
                              close->accessibleName().startsWith(QStringLiteral("Close tab:")),
                              "each tab uses the canonical accessible fire close control")) return 1;
     }
+    if (!receipt.require(image->property("vitreousArtifactState").toString() == "pending" &&
+                         vectorDocument->property("vitreousArtifactState").toString() == "pending",
+                         "inactive tabs defer decoding until selected")) return 1;
+    // Exercise the real tab painting, without moving the system cursor.
+    for (const int index : {0, tabs->currentIndex()}) {
+        auto* fire = qobject_cast<AlchemicalButton*>(tabs->tabButton(index, QTabBar::RightSide));
+        fire->setInteractiveMotionEnabled(false);
+        const QImage rest = tabs->grab().toImage();
+        fire->ncSetHovered(true);
+        settle(20);
+        const QImage hot = tabs->grab().toImage();
+        fire->ncSetHovered(false);
+        fire->setInteractiveMotionEnabled(true);
+        if (!receipt.require(!hot.isNull() && hot != rest, "tab close hover is visible")) return 1;
+    }
     for (auto* document : {image, vectorDocument, unicodeDocument}) {
+        workspace.setCurrentDocument(indexOf(workspace, document));
+        if (!receipt.require(waitUntil([&] { return document->property("vitreousArtifactState").toString() == "ready"; }),
+                             "selected tab finished loading")) return 1;
         auto* canvas = document->findChild<ImageCanvas*>(QStringLiteral("vitreousImageCanvas"));
         if (!receipt.require(canvas && !canvas->currentPixmap().isNull() &&
                              document->property("vitreousArtifactState").toString() == QStringLiteral("ready"),
@@ -323,7 +341,7 @@ int verifyVitreousTabs(QApplication& app, QString pdfFixture, QString modelFixtu
                          "embedded help uses zero inset below the outer tab bar")) return 1;
     const QStringList tabHelpBindings {
         QStringLiteral("Ctrl O / F5: OPEN FILES"), QStringLiteral("Ctrl Tab: NEXT TAB"),
-        QStringLiteral("Ctrl Shift Tab: PREVIOUS TAB"), QStringLiteral("Ctrl W / X: CLOSE TAB"),
+        QStringLiteral("Ctrl Shift Tab: PREVIOUS TAB"), QStringLiteral("Ctrl W: CLOSE TAB"),
         QStringLiteral("Drag tab: REORDER"), QStringLiteral("Explorer: OPEN HERE")
     };
     for (const QString& name : tabHelpBindings) {
@@ -371,6 +389,15 @@ int verifyVitreousTabs(QApplication& app, QString pdfFixture, QString modelFixtu
             return hudPage(pdf) == 2 && pdfCanvas->currentPixmap().cacheKey() != firstPagePixels;
         }), "in-process Right advances the PDF HUD and rendered pixels to page two")) return 1;
     const qint64 secondPagePixels = pdfCanvas->currentPixmap().cacheKey();
+    const auto gen = pdf->property("vitreousArtifactGeneration");
+    sendKey(pdf, Qt::Key_Plus);
+    sendKey(pdf, Qt::Key_R);
+    sendKey(pdf, Qt::Key_0);
+    sendKey(pdf, Qt::Key_X);
+    if (!receipt.require(workspace.documentCount() == 4 && hudPage(pdf) == 2 &&
+            pdf->property("vitreousArtifactGeneration") == gen &&
+            !QFileInfo::exists(QFileInfo(pdfPath).dir().filePath(".vitreous_ratings.json")),
+            "reset preserves the PDF page and rating, bare X is harmless")) return 1;
     workspace.setCurrentDocument(indexOf(workspace, image));
     settle();
     workspace.setCurrentDocument(indexOf(workspace, pdf));

@@ -3,7 +3,7 @@
  */
 #pragma once
 
-#include <QPixmap>
+#include <QImage>
 #include <QString>
 
 class AvifRenderer {
@@ -11,7 +11,7 @@ public:
     AvifRenderer() = default;
     ~AvifRenderer();
 
-    QPixmap decode(const QString& path);
+    QImage decode(const QString& path);
 
 private:
     bool ensureDll();

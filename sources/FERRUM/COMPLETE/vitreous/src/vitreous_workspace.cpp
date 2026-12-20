@@ -34,6 +34,39 @@
 #include <windowsx.h>
 #endif
 
+namespace {
+class DocumentTabBar final : public QTabBar {
+protected:
+    void paintEvent(QPaintEvent* event) override {
+        QTabBar::paintEvent(event);
+        QPainter painter(this);
+        for (int i = 0; i < count(); ++i) {
+            auto* fire = qobject_cast<AlchemicalButton*>(tabButton(i, RightSide));
+            if (!fire || fire->isHidden()) continue;
+            QColor red = fire->interactionBackground();
+            if (!red.alpha()) continue;
+            QRect edge = tabRect(i).adjusted(0, 0, 0, -2); // Keep the active underline.
+            edge.setLeft(qMax(edge.left(), fire->geometry().center().x() - 51));
+            QLinearGradient wash(edge.left(), 0, edge.right(), 0);
+            QColor clear = red;
+            clear.setAlpha(0);
+            wash.setColorAt(0, clear);
+            wash.setColorAt(0.70, red);
+            red.setAlpha(qMin(255, red.alpha() * 2));
+            wash.setColorAt(1, red);
+            painter.fillRect(edge, wash);
+        }
+    }
+};
+
+class DocumentTabs final : public QTabWidget {
+public:
+    explicit DocumentTabs(QWidget* parent) : QTabWidget(parent) {
+        setTabBar(new DocumentTabBar);
+    }
+};
+}
+
 VitreousWorkspace::VitreousWorkspace(QWidget* parent)
     : QMainWindow(parent)
 {
@@ -63,7 +96,7 @@ VitreousWorkspace::VitreousWorkspace(QWidget* parent)
     connect(m_titleBar, &ArmisticeTitleBar::closeClicked, this,
             [this] { ArmisticeAnim::closeFade(this); });
 
-    m_tabs = new QTabWidget(m_body);
+    m_tabs = new DocumentTabs(m_body);
     m_tabs->setObjectName(QStringLiteral("vitreousDocumentTabs"));
     m_tabs->setAccessibleName(QStringLiteral("Open documents"));
     m_tabs->setDocumentMode(true);
@@ -240,7 +273,8 @@ void VitreousWorkspace::openFiles(const QStringList& paths)
             if (guarded) updateDocument(guarded.data());
         });
         const int index = m_tabs->addTab(document, QString());
-        auto* closeButton = new AlchemicalButton(AlchemicalButton::FIRE, m_tabs->tabBar());
+        auto* closeButton = new AlchemicalButton(AlchemicalButton::FIRE, m_tabs->tabBar(),
+                                                AlchemicalButton::Backdrop::Parent);
         closeButton->setObjectName(QStringLiteral("vitreousTabCloseButton"));
         closeButton->setIdentity(Armistice::identityColors(QStringLiteral("INTERPRES")).first);
         closeButton->setText(QStringLiteral("Close tab"));

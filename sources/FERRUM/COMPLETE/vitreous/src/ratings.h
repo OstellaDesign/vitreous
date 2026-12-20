@@ -47,6 +47,8 @@ private:
     QMap<QString, int> m_pendingChanges;
     QString m_dirPath;
     QString m_jsonPath;
+    qint64 m_size = -2;
+    qint64 m_modified = -1;
     bool m_dirty = false;
 };
 

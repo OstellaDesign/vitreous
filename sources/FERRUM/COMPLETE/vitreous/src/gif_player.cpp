@@ -20,33 +20,36 @@ void OrthusDecoder::abort() {
 }
 
 void OrthusDecoder::run() {
-    QImageReader reader(m_path);
-    if (!reader.canRead()) {
-        emit decodingFinished(0);
-        return;
-    }
-
-    int index = 0;
-    while (reader.canRead() &&
-           !m_abort.load(std::memory_order_acquire)) {
-        QImage frame = reader.read();
-        if (frame.isNull()) break;
-        if (m_abort.load(std::memory_order_acquire)) break;
-
-        // Frame duration: from metadata, 100ms fallback for zero/missing
-        int duration = reader.nextImageDelay();
-        if (duration <= 0) duration = 100;
-
-        emit frameDecoded(index, frame, duration);
-        index++;
-    }
-
-    emit decodingFinished(index);
+    // GIF frames share the logical screen size. For large loops, bound both
+    // the worker-to-GUI queue and retained pixmaps, then reread on wrap.
+    int capacity = 0;
+    do {
+        QImageReader reader(m_path);
+        int index = 0;
+        while (reader.canRead() && !m_abort.load()) {
+            if (m_streaming.load()) {
+                while (!m_available.tryAcquire(1, 30))
+                    if (m_abort.load()) return;
+            }
+            QImage frame = reader.read();
+            if (frame.isNull() || m_abort.load()) break;
+            if (!capacity) {
+                const qint64 bytes = qMax<qint64>(frame.sizeInBytes(), qint64(frame.width()) * frame.height() * 4);
+                capacity = int(qBound(1LL, (96LL * 1024 * 1024) / bytes, 1024LL));
+                if (reader.imageCount() <= 0 || reader.imageCount() > capacity) {
+                    m_streaming.store(true);
+                    if (capacity > 1) m_available.release(capacity - 1);
+                }
+            }
+            const int duration = reader.nextImageDelay();
+            emit frameDecoded(index++, frame, duration > 0 ? duration : 100);
+        }
+        if (!m_streaming.load() || index == 0) {
+            emit decodingFinished(index);
+            return;
+        }
+    } while (!m_abort.load());
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-//  PLAYER
-// ═══════════════════════════════════════════════════════════════════════
 
 OrthusPlayer::OrthusPlayer(QObject* parent)
     : QObject(parent)
@@ -124,7 +127,7 @@ void OrthusPlayer::stop() {
         // return within the interactive budget. Generation guards make its
         // already-queued signals inert; the finished handler retires it later,
         // and the destructor performs an unbounded join if necessary.
-        decoder->wait(2000);
+        // The decoder retains no viewer data. Teardown joins any remaining work.
     }
 
     m_buffer.clear();
@@ -141,7 +144,7 @@ void OrthusPlayer::onFrameDecoded(int index, const QImage& image, int durationMs
     m_buffer.push_back(std::move(frame));
 
     // Start playback as soon as we have 2+ frames
-    if (!m_playing && m_buffer.size() >= 2) {
+    if (!m_playing && !m_buffer.empty()) {
         m_playing = true;
         m_index = 0;
         emit frameReady(m_buffer[0].pixmap, m_generation);
@@ -168,7 +171,18 @@ void OrthusPlayer::tick() {
     if (m_buffer.empty()) return;
 
     // Advance to next frame, wrapping
-    m_index = (m_index + 1) % static_cast<int>(m_buffer.size());
+    if (m_decoder && m_decoder->streaming()) {
+        m_buffer.pop_front();
+        m_decoder->consumed();
+        m_index = 0;
+        if (m_buffer.empty()) {
+            m_playTimer->stop();
+            m_playing = false;
+            return;
+        }
+    } else {
+        m_index = (m_index + 1) % static_cast<int>(m_buffer.size());
+    }
 
     const auto& frame = m_buffer[m_index];
     emit frameReady(frame.pixmap, m_generation);

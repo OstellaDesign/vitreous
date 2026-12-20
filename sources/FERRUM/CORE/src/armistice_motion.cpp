@@ -18,6 +18,8 @@
 #include <QApplication>
 #include <QAbstractNativeEventFilter>
 #include <QPointer>
+#include <QThread>
+#include "armistice/armistice_theme.h"
 #include <QTimer>
 
 #ifdef _WIN32
@@ -26,7 +28,7 @@
 
 namespace Armistice {
 
-bool prefersReducedMotion() {
+static bool readReducedMotion() {
     /* Dedicated positive-only test seam. Production callers still follow the
        live OS preference; the isolated accessibility target can force the
        snap path without mutating the user's Windows setting. */
@@ -41,6 +43,35 @@ bool prefersReducedMotion() {
     return false;
 #endif
 }
+
+static bool readHighContrast() {
+    /* Dedicated deterministic seam for the isolated accessibility target.
+       It only forces the safe system-palette branch; it never disables an
+       OS-requested High Contrast mode. */
+    if (qEnvironmentVariableIntValue("ARMISTICE_TEST_HIGH_CONTRAST") == 1)
+        return true;
+#ifdef _WIN32
+    HIGHCONTRASTW highContrast{};
+    highContrast.cbSize = sizeof(highContrast);
+    if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(highContrast),
+                              &highContrast, 0)) {
+        return (highContrast.dwFlags & HCF_HIGHCONTRASTON) != 0;
+    }
+#endif
+    return false;
+}
+
+// Register the OFL faces before constructing launcher or studio labels.
+namespace {
+struct Preferences {
+    bool reduced = readReducedMotion();
+    bool highContrast = readHighContrast();
+};
+Preferences preferences();
+}
+
+bool prefersReducedMotion() { return preferences().reduced; }
+bool prefersHighContrast() { return preferences().highContrast; }
 
 bool widgetAnimationAllowed(const QWidget* owner) {
     return owner && owner->isVisible() && !owner->window()->isMinimized()
@@ -113,11 +144,14 @@ public:
         m_observers.append(observer);
     }
 
+    Preferences cached;
     bool eventFilter(QObject* watched, QEvent* event) override {
         bool global = false;
         switch (event->type()) {
         case QEvent::ThemeChange:
         case QEvent::ApplicationPaletteChange:
+            if (watched == QCoreApplication::instance()) cached = Preferences{};
+            [[fallthrough]];
         case QEvent::ApplicationStateChange:
             global = true;
             break;
@@ -150,6 +184,7 @@ public:
 #ifdef _WIN32
         const auto* msg = static_cast<const MSG*>(message);
         if (msg && msg->message == WM_SETTINGCHANGE) {
+            cached = Preferences{};
             const auto snapshot = m_observers;
             for (const auto& observer : snapshot)
                 if (observer) observer->queueRefresh();
@@ -169,14 +204,26 @@ private:
     bool m_nativeInstalled = false;
 };
 
+AnimationStateHub* animationHub(QApplication* app) {
+    static QPointer<AnimationStateHub> hub;
+    if (!hub) hub = new AnimationStateHub(app);
+    return hub;
+}
+
+Preferences preferences() {
+    auto* app = qobject_cast<QApplication*>(QCoreApplication::instance());
+    if (!app || QThread::currentThread() != app->thread() || QCoreApplication::closingDown())
+        return Preferences{};
+    return animationHub(app)->cached;
+}
+
 } // namespace
 
 std::unique_ptr<QObject> observeWidgetAnimationState(
     QWidget* owner, std::function<void()> refresh) {
     auto* app = qobject_cast<QApplication*>(QCoreApplication::instance());
     if (!owner || !app || !refresh) return {};
-    static QPointer<AnimationStateHub> hub;
-    if (!hub) hub = new AnimationStateHub(app);
+    auto* hub = animationHub(app);
     auto observer = std::make_unique<WidgetAnimationObserver>(owner, std::move(refresh));
     hub->add(observer.get());
     return observer;

@@ -85,6 +85,7 @@ void ImageCanvas::displayPixmap(const QPixmap& pixmap) {
     // one-frame "super-zoomed" flash when switching to a differently-
     // sized pixmap. Fit now runs synchronously inside the hold.
     setUpdatesEnabled(false);
+    m_pixmapItem->setTransform(QTransform());
     m_pixmapItem->setPixmap(pixmap);
     m_scene->setSceneRect(m_pixmapItem->boundingRect());
     resetTransform();

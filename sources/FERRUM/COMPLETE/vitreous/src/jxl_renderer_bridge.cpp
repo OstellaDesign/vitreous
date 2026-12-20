@@ -66,20 +66,20 @@ bool JxlRenderer::ensureDll() {
 #endif
 }
 
-QPixmap JxlRenderer::decode(const QString& path) {
+QImage JxlRenderer::decode(const QString& path) {
     if (!ensureDll()) return {};
 
     int w = 0, h = 0;
     unsigned char* pixels = m_pfnDecode(path.toUtf8().constData(), &w, &h);
     // QA-swarm fix (low): reject absurd dimensions from the untrusted decoder and
     // widen the stride multiply to qsizetype so w*4 cannot overflow a 32-bit int.
-    if (!pixels || w <= 0 || h <= 0 || w > 100000 || h > 100000) {
+    if (!pixels || w <= 0 || h <= 0 || w > 100000 || h > 100000 || qint64(w) * h > 64 * 1024 * 1024) {
         if (pixels) m_pfnFree(pixels);
         return {};
     }
 
     QImage img(pixels, w, h, static_cast<qsizetype>(w) * 4, QImage::Format_RGBA8888);
-    QPixmap result = QPixmap::fromImage(img.copy());
+    QImage result = img.copy();
     m_pfnFree(pixels);
 
     return result;

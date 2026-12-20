@@ -3,6 +3,7 @@
  * JSON sidecar: .vitreous_ratings.json in each directory.
  */
 
+#include <QDateTime>
 #include "ratings.h"
 #include "armistice/armistice_persistence.h"
 #include <QFile>
@@ -95,6 +96,10 @@ Armistice::AtomicWriteResult Ratings::loadForDirectory(const QString& filepath) 
 
     // A transition is transactional: failure to publish the previous
     // directory leaves both its identity and pending changes intact.
+    const QFileInfo file(jsonPath);
+    const qint64 bytes = file.exists() ? file.size() : -1;
+    const qint64 modified = file.lastModified().toMSecsSinceEpoch();
+    if (!changingDirectory && bytes == m_size && modified == m_modified) return {true, {}};
     if (changingDirectory && m_dirty) {
         const Armistice::AtomicWriteResult receipt = save();
         if (!receipt) return receipt;
@@ -107,6 +112,8 @@ Armistice::AtomicWriteResult Ratings::loadForDirectory(const QString& filepath) 
 
     if (!changingDirectory) applyPending(&snapshot);
 
+    m_size = bytes;
+    m_modified = modified;
     m_dirPath = dir;
     m_jsonPath = jsonPath;
     m_ratings = std::move(snapshot);
@@ -162,6 +169,7 @@ Armistice::AtomicWriteResult Ratings::save() {
                  qUtf8Printable(m_jsonPath), qUtf8Printable(result.error));
         return result;
     }
+    m_size = -2;
     m_ratings = std::move(merged);
     m_pendingChanges.clear();
     m_dirty = false;

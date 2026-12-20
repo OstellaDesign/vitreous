@@ -4,10 +4,10 @@
  */
 #pragma once
 
-#include <QPixmap>
+#include <QImage>
 #include <QSet>
 
 namespace StbLoader {
-    QPixmap load(const QString &path);
+    QImage load(const QString &path);
     bool canHandle(const QString &ext);
 }

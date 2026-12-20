@@ -192,7 +192,8 @@ QString resolveStateRoot(const RootResolution& root, const QString& userBase)
 QString gnosisRoot()
 {
     if (Runtime::isPortable()) return Runtime::portableDirectory(QStringLiteral("state"));
-    return resolveStateRoot(rootResolution(), perUserBase());
+    static const QString root = resolveStateRoot(rootResolution(), perUserBase());
+    return root;
 }
 QString gnosisLlm()
 {

@@ -135,7 +135,7 @@ void CosmoGlyph::paintEvent(QPaintEvent*) {
 //  ALCHEMICAL BUTTON -- Procedural triangle + optional bar
 // ═════════════════════════════════════════════════════════════════════════
 
-AlchemicalButton::AlchemicalButton(Element elem, QWidget* parent)
+AlchemicalButton::AlchemicalButton(Element elem, QWidget* parent, Backdrop backdrop)
     : QToolButton(parent), element(elem)
 {
     setFixedSize(BTN_SIZE, BTN_SIZE);
@@ -161,7 +161,10 @@ AlchemicalButton::AlchemicalButton(Element elem, QWidget* parent)
     setText(elementName);
     setAccessibleName(elementName);
 
-    m_motion = new Armistice::HoverProgress(this);
+    m_parentBackdrop = parent && backdrop == Backdrop::Parent;
+    // A parent-drawn background can extend beyond the button's hit area.
+    m_motion = new Armistice::HoverProgress(m_parentBackdrop ? parent : this);
+    if (m_parentBackdrop) m_motion->setParent(this);
     connect(this, &QToolButton::pressed, this, [this]() {
         m_pressed = true;
         m_motion->setPressed(true);
@@ -319,6 +322,13 @@ void AlchemicalButton::mousePressEvent(QMouseEvent* e) {
     QToolButton::mousePressEvent(e);
 }
 
+QColor AlchemicalButton::interactionBackground() const {
+    QColor clear = m_bgHover;
+    clear.setAlpha(0);
+    return Armistice::lerpColor(Armistice::lerpColor(clear, m_bgHover, m_motion->hover()),
+                                m_bgPress, m_motion->press());
+}
+
 void AlchemicalButton::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
@@ -332,12 +342,11 @@ void AlchemicalButton::paintEvent(QPaintEvent*) {
     // alpha fills repaint the whole rect each step over Qt's erase.)
     const qreal hoverT = m_motion->hover();
     const qreal pressT = m_motion->press();
-    QColor bg = Armistice::lerpColor(
-        QColor(m_bgHover.red(), m_bgHover.green(), m_bgHover.blue(), 0),
-        m_bgHover, hoverT);
-    bg = Armistice::lerpColor(bg, m_bgPress, pressT);
-    if (bg.alpha() > 0)
-        p.fillRect(0, 0, static_cast<int>(s), static_cast<int>(s), bg);
+    if (!m_parentBackdrop) {
+        const QColor bg = interactionBackground();
+        if (bg.alpha() > 0) p.fillRect(rect(), bg);
+    }
+
     QColor color = Armistice::lerpColor(m_patina, m_hoverColor, hoverT);
     color = Armistice::lerpColor(color, m_pressColor, pressT);
 

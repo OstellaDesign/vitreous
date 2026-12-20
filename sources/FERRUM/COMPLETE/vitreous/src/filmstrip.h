@@ -83,6 +83,7 @@ private:
     int indexAtPos(int x) const;
     int visibleCount() const;
     void ensureCurrentVisible();
+    void requestVisible();
 
     QStringList m_paths;
     QMap<QString, QPixmap> m_thumbCache;

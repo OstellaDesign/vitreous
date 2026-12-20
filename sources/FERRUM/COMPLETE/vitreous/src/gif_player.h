@@ -21,7 +21,8 @@
 #include <QString>
 #include <QSet>
 #include <atomic>
-#include <vector>
+#include <deque>
+#include <QSemaphore>
 
 // ── Frame data ──
 struct OrthusFrame {
@@ -35,6 +36,8 @@ class OrthusDecoder : public QThread {
 public:
     explicit OrthusDecoder(const QString& path, QObject* parent = nullptr);
     void abort();
+    void consumed() { m_available.release(); }
+    bool streaming() const { return m_streaming.load(); }
 
 signals:
     void frameDecoded(int index, QImage image, int durationMs);
@@ -46,6 +49,8 @@ protected:
 private:
     QString m_path;
     std::atomic_bool m_abort{false};
+    std::atomic_bool m_streaming{false};
+    QSemaphore m_available;
 };
 
 // ── Player -- manages playback from ring buffer ──
@@ -76,7 +81,7 @@ private slots:
     void tick();
 
 private:
-    std::vector<OrthusFrame> m_buffer;
+    std::deque<OrthusFrame> m_buffer;
     OrthusDecoder* m_decoder = nullptr;
     // Includes the active decoder and any aborted decoder whose current
     // image-plugin read has not returned yet. No QThread may become an

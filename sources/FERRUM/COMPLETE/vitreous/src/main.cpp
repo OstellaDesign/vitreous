@@ -151,7 +151,7 @@ int verifyDecoder(const QString& fixture, const QString& outputPath)
     QString decoderDiagnostic;
     if (extension == QStringLiteral("avif")) {
         AvifRenderer decoder;
-        decoded = decoder.decode(path).toImage();
+        decoded = decoder.decode(path);
     } else if (extension == QStringLiteral("heic") ||
                extension == QStringLiteral("heif")) {
         HeifRenderer decoder;
@@ -287,6 +287,7 @@ int verifyModelFailureWindowState(QApplication& app,
 
     QKeyEvent nextEvent(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
     QCoreApplication::sendEvent(&window, &nextEvent);
+    awaitVitreousLoad(window);
     app.processEvents();
 
     QStringList failures;
@@ -377,6 +378,7 @@ int verifyNavigationFocus(QApplication& app)
 
     QKeyEvent nextEvent(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
     QCoreApplication::sendEvent(initialFocus, &nextEvent);
+    awaitVitreousLoad(window);
     app.processEvents();
     if (!window.windowTitle().contains(QStringLiteral("b_second.ppm"))) {
         error << "NAVIGATION_FOCUS FAIL: Right did not navigate the playlist"
@@ -444,6 +446,7 @@ int verifyArtifactFailureWindowState(QApplication& app)
         invalidFile.close();
 
         VitreousWindow window(previousPath);
+        awaitVitreousLoad(window);
         auto* stack = window.findChild<QStackedWidget*>(
             QStringLiteral("vitreousViewStack"));
         auto* canvas = window.findChild<ImageCanvas*>(
@@ -464,6 +467,7 @@ int verifyArtifactFailureWindowState(QApplication& app)
 
         QKeyEvent nextEvent(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
         QCoreApplication::sendEvent(&window, &nextEvent);
+        awaitVitreousLoad(window);
         app.processEvents();
 
         const QPixmap failureSlate = canvas->currentPixmap();
@@ -583,6 +587,7 @@ int verifyFileSelection(QApplication& app)
             checkFailure(startup, name);
         }
         SelectionWindow replacement(first);
+        awaitVitreousLoad(replacement);
         auto* canvas = replacement.findChild<ImageCanvas*>("vitreousImageCanvas");
         if (!canvas || canvas->currentPixmap().isNull()) return 2;
         auto* strip = replacement.findChild<Filmstrip*>();
@@ -607,10 +612,12 @@ int verifyFileSelection(QApplication& app)
         QMouseEvent chooseLast(QEvent::MouseButtonPress, QPointF(160, 20),
             QPointF(160, 20), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(strip, &chooseLast);
+        awaitVitreousLoad(replacement);
         if (!replacement.windowTitle().contains("z_image.ppm") ||
             replacement.windowTitle().contains("LOAD FAILED"))
             failures << name + ": filmstrip paths were not rebuilt";
         replacement.openDroppedFile(last);
+        awaitVitreousLoad(replacement);
         app.processEvents();
         if (!replacement.windowTitle().contains("z_image.ppm") ||
             replacement.windowTitle().contains("LOAD FAILED") ||
@@ -668,6 +675,7 @@ int verifyAsyncArtifactGeneration(QApplication& app,
     invalidFile.close();
 
     VitreousWindow window(previousPath);
+    awaitVitreousLoad(window);
     auto* canvas = window.findChild<ImageCanvas*>(
         QStringLiteral("vitreousImageCanvas"));
     auto* hud = window.findChild<QLabel*>(QStringLiteral("vitreousHud"));
@@ -699,6 +707,7 @@ int verifyAsyncArtifactGeneration(QApplication& app,
 
     QKeyEvent nextEvent(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
     QCoreApplication::sendEvent(&window, &nextEvent);
+    awaitVitreousLoad(window);
     const quint64 currentGeneration = VitreousAsyncProbe::generation(window);
     const QPixmap failureBeforeCallbacks = canvas->currentPixmap();
     app.processEvents();
@@ -792,6 +801,7 @@ int verifyAsyncArtifactGeneration(QApplication& app,
             QKeyEvent nextPdfEvent(QEvent::KeyPress, Qt::Key_Right,
                                    Qt::ShiftModifier);
             QCoreApplication::sendEvent(&pdfWindow, &nextPdfEvent);
+            awaitVitreousLoad(pdfWindow);
             const quint64 pdfNewGeneration =
                 VitreousAsyncProbe::generation(pdfWindow);
             // Queue the same-page stale commit only after the replacement is
@@ -857,6 +867,7 @@ int verifyAsyncArtifactGeneration(QApplication& app,
     } else {
         {
             VitreousWindow gifWindow(firstGif);
+            awaitVitreousLoad(gifWindow);
             if (!VitreousAsyncProbe::isGif(gifWindow))
                 failures << QStringLiteral("animated GIF did not enter Orthus");
             for (int index = 0; index < 3; ++index) {
@@ -867,7 +878,8 @@ int verifyAsyncArtifactGeneration(QApplication& app,
                 QCoreApplication::sendEvent(&gifWindow, &transition);
             }
             app.processEvents();
-            auto* gifCanvas = gifWindow.findChild<ImageCanvas*>(
+            awaitVitreousLoad(gifWindow);
+        auto* gifCanvas = gifWindow.findChild<ImageCanvas*>(
                 QStringLiteral("vitreousImageCanvas"));
             if (!gifCanvas || gifCanvas->currentPixmap().isNull())
                 failures << QStringLiteral("rapid GIF transition lost pixels");
@@ -930,6 +942,12 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setApplicationName("Vitreous");
     app.setOrganizationName("Armistice");
+    bool testMode = rawArgs.join(' ').contains("--verify-");
+#if ARMISTICE_QA_HOOKS
+    testMode = testMode || qEnvironmentVariableIsSet("ARMISTICE_AUTO_GRAB")
+                        || qEnvironmentVariableIsSet("ARMISTICE_AUTO_EXERCISE");
+#endif
+    app.setProperty("vitreousTestMode", testMode);
     if (!Armistice::Runtime::initialize(QStringLiteral("vitreous"))) {
         QTextStream(stderr) << Armistice::Runtime::error() << Qt::endl;
         return 2;

@@ -6,6 +6,13 @@
  * IDENTITY: Interpres
  */
 
+#include "armistice/armistice_dialog.h"
+#include "armistice/armistice_runtime.h"
+#include <QFutureWatcher>
+#include <QPromise>
+#include <QThreadPool>
+#include <QSettings>
+#include <QInputDialog>
 #include "vitreous_window.h"
 #include "armistice/armistice_theme.h"
 #include "armistice/armistice_bootstrap.h"
@@ -253,10 +260,20 @@ VitreousWindow::VitreousWindow(const QString& filepath, QWidget* parent, bool em
     QTimer::singleShot(0, this, &VitreousWindow::refreshReaderActions);
 
     // Load file if provided (dialog handled by caller after show())
+    if (!qApp->property("vitreousTestMode").toBool()) {
+        if (auto prefs = Armistice::Runtime::settings("Armistice", "Vitreous")) {
+            m_hudVisible = prefs->value("viewer/hud", true).toBool();
+            m_lightMode = prefs->value("viewer/light", false).toBool();
+            m_preferContinuous = prefs->value("viewer/continuous", false).toBool();
+            if (prefs->value("viewer/filmstrip", false).toBool()) m_filmstrip->toggle();
+        }
+    }
     bool fileProvided = false;
     if (!filepath.isEmpty() && QFileInfo::exists(filepath)) {
         m_playlist.expand(filepath);
-        loadCurrent();
+        m_pendingLoad = m_embedded;
+        if (!m_pendingLoad) loadCurrent();
+        else setProperty("vitreousArtifactState", "pending");
         fileProvided = true;
     }
 
@@ -502,6 +519,7 @@ VitreousWindow::~VitreousWindow()
     // Flip the closing flag so any worker finished() callbacks that land
     // during teardown bail instead of rescheduling new work.
     m_closing = true;
+    if (m_cancelImages) m_cancelImages->store(true);
     ++m_artifactGeneration;
 
     // Halt every timer that could spawn a new worker while we drain.
@@ -529,14 +547,26 @@ VitreousWindow::~VitreousWindow()
 //  UNIVERSAL PIXMAP LOADER -- matches Python get_universal_pixmap()
 // ═══════════════════════════════════════════════════════════════════════
 
-QPixmap VitreousWindow::loadUniversalPixmap(const QString& path, QString* diagnostic) {
-    QFileInfo fi(path);
-    QString ext = fi.suffix().toLower();
+namespace {
+struct DecodedImage {
+    QImage pixels;
+    QString diagnostic;
+    bool animated = false;
+};
 
-    if (ext == "heif" || ext == "heic")
-        return m_heif.decode(path, diagnostic);
-
-    // ICO: select largest frame (Python lines 841-863)
+QImage decodeImage(const QString& path, int maxDim, bool& animated, QString& diagnostic) {
+    const auto ext = QFileInfo(path).suffix().toLower();
+    static const QSet<QString> rawExts = {
+        "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2",
+        "dng", "raf", "orf", "rw2", "pef", "srw", "x3f",
+        "erf", "mef", "mos", "mrw", "kdc", "dcr", "raw", "3fr",
+        "iiq", "rwl", "fff"
+    };
+    if (rawExts.contains(ext)) return RawRenderer().decode(path);
+    if (ext == "jxl") return JxlRenderer().decode(path);
+    if (ext == "avif") return AvifRenderer().decode(path);
+    if (ext == "heif" || ext == "heic") return HeifRenderer::decodeImage(path, &diagnostic);
+    if (StbLoader::canHandle(ext)) return StbLoader::load(path);
     if (ext == "ico" || ext == "cur") {
         QImageReader reader(path);
         QImage best;
@@ -553,7 +583,7 @@ QPixmap VitreousWindow::loadUniversalPixmap(const QString& path, QString* diagno
             }
         }
         if (!best.isNull())
-            return QPixmap::fromImage(best);
+            return best;
     }
 
     // SVG: render onto ARGENT background for transparency (Python lines 867-873)
@@ -561,9 +591,9 @@ QPixmap VitreousWindow::loadUniversalPixmap(const QString& path, QString* diagno
         QSvgRenderer renderer(path);
         if (renderer.isValid()) {
             QSize s = renderer.defaultSize();
-            if (s.width() > m_maxDim || s.height() > m_maxDim)
-                s.scale(m_maxDim, m_maxDim, Qt::KeepAspectRatio);
-            QPixmap bgPix(s);
+            if (s.width() > maxDim || s.height() > maxDim)
+                s.scale(maxDim, maxDim, Qt::KeepAspectRatio);
+            QImage bgPix(s, QImage::Format_ARGB32_Premultiplied);
             bgPix.fill(Armistice::Palette::ARGENT);
             QPainter painter(&bgPix);
             renderer.render(&painter);
@@ -575,55 +605,54 @@ QPixmap VitreousWindow::loadUniversalPixmap(const QString& path, QString* diagno
     // Standard Qt loading (handles PNG, JPG, BMP, WebP, TIFF, etc.)
     QImageReader reader(path);
     reader.setAutoTransform(true);
-    reader.setAllocationLimit(0);  // no limit -- trust the OS
-    QImage img = reader.read();
-    if (!img.isNull()) {
-        return QPixmap::fromImage(img);
-    }
-
-    // Fallback: try loading without format auto-detection
-    // (handles mismatched extensions -- e.g. WebP saved as .jpg)
-    QImage fallback(path);
-    if (!fallback.isNull())
-        return QPixmap::fromImage(fallback);
-
-    // Tier 2: stb_image / qoi / tinyexr fallback
-    // Handles HDR, PSD, QOI, EXR, PCX, PIC and anything else stb can decode
-    QPixmap stbResult = StbLoader::load(path);
-    if (!stbResult.isNull())
-        return stbResult;
-
-    // Tier 3: Bridge DLL decoders (AVIF, RAW camera formats)
-    if (ext == "jxl") {
-        QPixmap jxlResult = m_jxl.decode(path);
-        if (!jxlResult.isNull()) return jxlResult;
-    }
-
-    if (ext == "avif") {
-        QPixmap avifResult = m_avif.decode(path);
-        if (!avifResult.isNull()) return avifResult;
-    }
-
-    // RAW camera formats
-    static const QSet<QString> rawExts = {
-        "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2",
-        "dng", "raf", "orf", "rw2", "pef", "srw", "x3f",
-        "erf", "mef", "mos", "mrw", "kdc", "dcr", "raw", "3fr",
-        "iiq", "rwl", "fff"
-    };
-    if (rawExts.contains(ext)) {
-        QPixmap rawResult = m_raw.decode(path);
-        if (!rawResult.isNull()) return rawResult;
-    }
-
-    return {};
+    if (ext == "gif") animated = reader.imageCount() > 1;
+    return reader.read();
 }
 
-// ═══════════════════════════════════════════════════════════════════════
-//  FILE LOADING
-// ═══════════════════════════════════════════════════════════════════════
+QThreadPool& imagePool() {
+    static QThreadPool pool;
+    static const bool ready = [] { pool.setMaxThreadCount(2); return true; }();
+    Q_UNUSED(ready);
+    return pool;
+}
+}
 
-// Blocklist: binary/archive formats Vitreous cannot render
+void VitreousWindow::requestImage(const QString& path, bool snapWindow, bool prefetch) {
+    const QFileInfo file(path);
+    if (prefetch && (Formats::classify(file.suffix().toLower()) != Formats::Kind::IMAGE
+        || file.suffix().compare("gif", Qt::CaseInsensitive) == 0 || file.size() > 32 * 1024 * 1024)) return;
+    const auto key = path + '\n' + QString::number(file.size()) + '/' + QString::number(file.lastModified().toMSecsSinceEpoch());
+    if (const auto* cached = m_neighbors.object(key)) {
+        if (!prefetch) displayImage(*cached, false, snapWindow);
+        return;
+    }
+    const auto generation = m_artifactGeneration;
+    auto* watcher = new QFutureWatcher<DecodedImage>(this);
+    connect(watcher, &QFutureWatcher<DecodedImage>::finished, this, [this, watcher, key, generation, prefetch, snapWindow] {
+        watcher->deleteLater();
+        if (!acceptsArtifactGeneration(generation) || watcher->future().resultCount() == 0) return;
+        const auto result = watcher->result();
+        if (prefetch) {
+            if (!result.pixels.isNull() && result.pixels.sizeInBytes() <= 32 * 1024 * 1024)
+                m_neighbors.insert(key, new QImage(result.pixels), int((result.pixels.sizeInBytes() + 1023) / 1024));
+            return;
+        }
+        displayImage(result.pixels, result.animated, snapWindow, result.diagnostic);
+    });
+    QPromise<DecodedImage> promise;
+    watcher->setFuture(promise.future());
+    imagePool().start([path, maxDim = m_maxDim, cancel = m_cancelImages, promise = std::move(promise)]() mutable {
+        promise.start();
+        if (!cancel->load()) {
+            DecodedImage result;
+            try { result.pixels = decodeImage(path, maxDim, result.animated, result.diagnostic); }
+            catch (...) { result.pixels = {}; }
+            if (!cancel->load()) promise.addResult(std::move(result));
+        }
+        promise.finish();
+    }, prefetch ? -1 : 1);
+}
+
 bool VitreousWindow::acceptsArtifactGeneration(quint64 generation) const
 {
     return !m_closing && generation != 0 &&
@@ -662,10 +691,7 @@ void VitreousWindow::commitOrthusFrame(const QPixmap& pixmap,
 
     // Swap without refitting after frame zero so variable-sized animation
     // frames do not make the window jitter.
-    if (m_orthus->currentIndex() == 0)
-        m_canvas->displayPixmap(pixmap);
-    else
-        m_canvas->setPixmapNoFit(pixmap);
+    m_canvas->setPixmapNoFit(pixmap);
 }
 
 void VitreousWindow::commitPageNavigationRender(const QImage& image,
@@ -682,6 +708,7 @@ void VitreousWindow::commitPageNavigationRender(const QImage& image,
     if (pixmap.isNull()) return;
     m_pdfCache.put(page, bucket, pixmap);
     m_canvas->displayPixmap(pixmap);
+    refreshOverlays();
     loadPageLinks();
     rebuildFindHighlights();
     schedulePrerender();
@@ -696,6 +723,9 @@ static const QSet<QString> BLOCKED_EXTENSIONS = {
 };
 
 void VitreousWindow::loadCurrent(bool snapWindow) {
+    m_pendingLoad = false;
+    if (m_cancelImages) m_cancelImages->store(true);
+    m_cancelImages = std::make_shared<std::atomic_bool>(false);
     QString path = m_playlist.current();
     if (path.isEmpty()) return;
 
@@ -742,7 +772,16 @@ void VitreousWindow::loadCurrent(bool snapWindow) {
     // pull the fz_context out from under the worker -> crash. Drain
     // first. For the common case (no worker running) this returns
     // immediately.
-    drainRenderWorkers(1500);
+    if (m_pdfRerasterInFlight || m_continuousRenderBusy || m_pageNavInFlight) {
+        if (m_activeReraster) m_activeReraster->cancel();
+        setProperty("vitreousArtifactState", QStringLiteral("loading"));
+        // Never close a document still in use. Retry without blocking input.
+        const auto generation = m_artifactGeneration;
+        QTimer::singleShot(20, this, [this, generation, snapWindow] {
+            if (acceptsArtifactGeneration(generation)) loadCurrent(snapWindow);
+        });
+        return;
+    }
 
     // If the previous file left us in continuous mode, exit it NOW --
     // before any new-file rendering touches the scene. Otherwise the
@@ -769,13 +808,14 @@ void VitreousWindow::loadCurrent(bool snapWindow) {
     m_hud->setAccessibleDescription(QString());
     styleBottomBar(Armistice::Palette::ARGENT);
     m_pageNum = 0;
+    m_printSource.clear();
     clearTextSelection();
     m_pdf.close();
     m_gs.clearTemporaryFiles();
     m_djvu.close();
 
     if (m_filmstrip->isActive()) {
-        if (snapWindow)
+        if (snapWindow || !m_initialFitDone)
             m_filmstrip->setPlaylist(m_playlist.allPaths(), m_playlist.index());
         else
             m_filmstrip->setCurrentIndex(m_playlist.index());
@@ -795,35 +835,9 @@ void VitreousWindow::loadCurrent(bool snapWindow) {
 
     // Detect animated GIF
     QString ext = fi.suffix().toLower();
-    if (ext == "gif") {
-        QImageReader probe(path);
-        if (probe.imageCount() > 1) {
-            // Commit a decoded first frame before the async Orthus handoff.
-            // This prevents a new GIF title/HUD from ever sitting over the
-            // preceding artifact while frame zero is still pending or broken.
-            const QImage firstFrame = probe.read();
-            const QPixmap firstPixmap = QPixmap::fromImage(firstFrame);
-            if (firstFrame.isNull() || firstPixmap.isNull()) {
-                showLoadFailure(fi.fileName(),
-                    QStringLiteral("GIF LOAD FAILED"),
-                    probe.errorString().isEmpty()
-                        ? QStringLiteral("FIRST FRAME PRODUCED NO PIXELS")
-                        : probe.errorString());
-                return;
-            }
-            m_canvas->displayPixmap(firstPixmap);
-            applyChameleon(firstPixmap);
-            m_isGif = true;
-            m_orthus->load(path, m_artifactGeneration);
-            updateHud();
-            setArtifactTitle(fi.fileName());
-            return;
-        }
-    }
-
-    // PostScript/EPS -> convert to temp PDF via embedded Ghostscript bridge
     if (ext == "ps" || ext == "eps") {
         QString tmpPdf = m_gs.convertToTempPdf(path);
+        m_printSource = tmpPdf;
         if (!tmpPdf.isEmpty() && m_pdf.load(tmpPdf) && m_pdf.pageCount() > 0) {
             m_isDoc = true;
             m_pageNum = 0;
@@ -901,6 +915,7 @@ void VitreousWindow::loadCurrent(bool snapWindow) {
     // -- all opened uniformly by fz_open_document inside the PDF bridge.
     if (ext == "pdf" || ext == "epub" || ext == "xps" || ext == "cbz" ||
         ext == "fb2" || ext == "docx" || ext == "xlsx" || ext == "pptx") {
+        m_printSource = path;
         const bool loaded = m_pdf.load(path);
         LOG_INFO("pdf.load: path='%s' ok=%d pages=%d",
                  qUtf8Printable(fi.fileName()), int(loaded),
@@ -1080,18 +1095,23 @@ void VitreousWindow::loadCurrent(bool snapWindow) {
         }
     }
 
-    QString imageDiagnostic;
-    QPixmap pix = loadUniversalPixmap(path, &imageDiagnostic);
+    m_canvas->displayPixmap({});
+    m_hud->setText(fi.fileName());
+    m_hud->adjustSize();
+    setWindowTitle(QStringLiteral("ARMISTICE // %1").arg(fi.fileName()));
+    requestImage(path, snapWindow);
+}
 
+void VitreousWindow::displayImage(const QImage& image, bool animated, bool snapWindow, const QString& diagnostic) {
+    const QFileInfo fi(m_playlist.current());
+    const QPixmap pix = QPixmap::fromImage(image);
     if (pix.isNull()) {
-        showLoadFailure(fi.fileName(),
-            kind == Formats::Kind::IMAGE
-                ? QStringLiteral("IMAGE LOAD FAILED")
-                : QStringLiteral("ARTIFACT LOAD FAILED"),
-            imageDiagnostic.isEmpty() ? QStringLiteral("DECODER PRODUCED NO PIXELS") : imageDiagnostic);
+        showLoadFailure(fi.fileName(), fi.suffix().toLower() == "gif" ? QStringLiteral("GIF LOAD FAILED")
+                          : QStringLiteral("IMAGE LOAD FAILED"), diagnostic.isEmpty() ? QStringLiteral("DECODER PRODUCED NO PIXELS") : diagnostic);
         return;
     }
-
+    m_isGif = animated;
+    if (animated) m_orthus->load(fi.absoluteFilePath(), m_artifactGeneration);
     m_canvas->displayPixmap(pix);
     applyChameleon(pix);
     // Snap the window around the image on first load OR any explicit
@@ -1106,8 +1126,16 @@ void VitreousWindow::loadCurrent(bool snapWindow) {
     setArtifactTitle(fi.fileName());
 
     // Sync filmstrip
-    if (m_filmstrip->isActive())
-        m_filmstrip->setCurrentIndex(m_playlist.index());
+    if (m_filmstrip->isActive()) m_filmstrip->setCurrentIndex(m_playlist.index());
+    if (!animated) {
+        const auto generation = m_artifactGeneration;
+        QTimer::singleShot(100, this, [this, generation] {
+            if (!acceptsArtifactGeneration(generation) || !isVisible()) return;
+            const auto& files = m_playlist.allPaths();
+            for (int i : {m_playlist.index() + 1, m_playlist.index() - 1})
+                if (i >= 0 && i < files.size()) requestImage(files.at(i), false, true);
+        });
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -1143,6 +1171,10 @@ void VitreousWindow::setArtifactTitle(const QString& fileName, bool loadFailed)
     setAccessibleName(loadFailed
         ? QStringLiteral("Vitreous load failed: %1").arg(fileName)
         : QStringLiteral("Vitreous: %1").arg(fileName));
+    if (!loadFailed) {
+        refreshOverlays();
+        if (m_preferContinuous && m_pdf.isOpen() && !m_continuousMode) enterContinuousMode();
+    }
     emit artifactChanged(m_playlist.current());
 }
 
@@ -1281,8 +1313,21 @@ void VitreousWindow::updateHud() {
     refreshReaderActions();
 }
 
+void VitreousWindow::refreshOverlays() {
+    if (m_exifHud && !m_exifHud->isHidden()) buildExifHudContent();
+    if (m_histogramOverlay && !m_histogramOverlay->isHidden()) buildHistogramPixmap();
+    repositionOverlays();
+}
+
+void VitreousWindow::rememberOption(const QString& key, bool value) {
+    if (qApp->property("vitreousTestMode").toBool()) return;
+    if (auto prefs = Armistice::Runtime::settings("Armistice", "Vitreous"))
+        prefs->setValue("viewer/" + key, value);
+}
+
 void VitreousWindow::toggleHud() {
     m_hudVisible = !m_hudVisible;
+    rememberOption("hud", m_hudVisible);
     m_hud->setVisible(m_hudVisible && !m_hud->text().isEmpty());
 }
 
@@ -1303,7 +1348,7 @@ void VitreousWindow::updateLegend() {
                 "[^F] FIND" + sep + "[?] KEYS ");
         }
     } else if (m_isGif) {
-        m_legend->setText(" [" + lr + "] NAV" + sep + "[SPACE] PAUSE" + sep + "[?] KEYS ");
+        m_legend->setText(" [" + lr + "] NAV" + sep + "[SPACE] PAN" + sep + "[?] KEYS ");
     } else {
         m_legend->setText(" [" + lr + "] NAV" + sep + "[^SCROLL] ZOOM" + sep + "[?] KEYS ");
     }
@@ -1331,7 +1376,10 @@ void VitreousWindow::onPrint() {
         return;
     }
 
-    QPrinter printer(QPrinter::HighResolution);
+    if (m_printing) { showMsg("PRINT IN PROGRESS"); return; }
+    auto job = std::make_shared<QPrinter>(QPrinter::HighResolution);
+    QPrinter& printer = *job;
+    {
     QPrintDialog dlg(&printer, this);
     dlg.setWindowTitle(QStringLiteral("Print \u2014 Vitreous"));
     const int total = pdfDoc ? m_pdf.pageCount() : djvuDoc ? m_djvu.pageCount() : 1;
@@ -1340,16 +1388,43 @@ void VitreousWindow::onPrint() {
         dlg.setMinMax(1, total);
     }
     if (dlg.exec() != QDialog::Accepted) return;
+    }
 
     VitreousPrint::Result result;
+    const int pageCount = pdfDoc ? m_pdf.pageCount() : djvuDoc ? m_djvu.pageCount() : 1;
     if (pdfDoc || djvuDoc) {
-        int from = 1, to = total;
+        int from = 1, to = pageCount;
         if (printer.printRange() == QPrinter::PageRange) {
-            from = qBound(1, printer.fromPage(), total);
-            to = qBound(from, printer.toPage() ? printer.toPage() : total, total);
+            from = qBound(1, printer.fromPage(), pageCount);
+            to = qBound(from, printer.toPage() ? printer.toPage() : pageCount, pageCount);
+        }
+        if (pdfDoc) {
+            // Hold an independent open document and printer for the job. Tab
+            // navigation and destruction cannot replace pages under the painter.
+            auto source = std::make_shared<PdfRenderer>();
+            if (!source->load(m_printSource)) { showMsg("PRINT FAILED // CANNOT OPEN DOCUMENT"); return; }
+            m_printing = true;
+            auto* watcher = new QFutureWatcher<VitreousPrint::Result>(this);
+            connect(watcher, &QFutureWatcher<VitreousPrint::Result>::finished, this, [this, watcher] {
+                m_printing = false;
+                const auto report = watcher->result();
+                watcher->deleteLater();
+                showMsg(report ? QStringLiteral("Sent %1 page(s) to printer").arg(report.pages)
+                               : QStringLiteral("PRINT FAILED // %1").arg(report.error));
+            });
+            QPromise<VitreousPrint::Result> task;
+            watcher->setFuture(task.future());
+            QThreadPool::globalInstance()->start([source, job, from, to, task = std::move(task)]() mutable {
+                task.start();
+                task.addResult(VitreousPrint::printPages(*job, from - 1, to - 1,
+                    [&source](int page) { return source->renderPage(page, 3.5f); }));
+                task.finish();
+            });
+            showMsg("PRINT IN PROGRESS");
+            return;
         }
         result = VitreousPrint::printPages(printer, from - 1, to - 1, [&](int page) {
-            return pdfDoc ? m_pdf.renderPage(page, 3.5f) : m_djvu.renderPage(page, 200.0f);
+            return m_djvu.renderPage(page, 200.0f);
         });
     } else {
         // Text is a tall raster; paginate it at the printable page's aspect ratio.
@@ -1693,6 +1768,15 @@ void VitreousWindow::keyPressEvent(QKeyEvent* event) {
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         if (now - m_lastPageNavMs < 90) return true;
         const int target = m_pageNum + delta;
+        if (m_continuousMode) {
+            if (target >= 0 && target < m_pageItems.size()) {
+                m_pageNum = target;
+                m_canvas->centerOn(m_pageItems[target]);
+                updateVisiblePageRenders();
+                updateHud();
+            }
+            return true;
+        }
         if (target < 0 || target >= m_pdf.pageCount()) return false;
         m_lastPageNavMs = now;
         m_pageNum = target;
@@ -1743,6 +1827,32 @@ void VitreousWindow::keyPressEvent(QKeyEvent* event) {
         return true;
     };
 
+    if (!m_is3d && (k == Qt::Key_Plus || k == Qt::Key_Equal || k == Qt::Key_Minus)) {
+        const double f = k == Qt::Key_Minus ? 1 / 1.2 : 1.2;
+        const double next = m_canvas->currentScale() * f;
+        if (next >= 0.001 && next <= 128) {
+            m_canvas->scale(f, f);
+            onCanvasZoomChanged();
+        }
+        return;
+    }
+    if (ctrl && k == Qt::Key_G && m_pdf.isOpen()) {
+        bool ok = false;
+        const int page = QInputDialog::getInt(this, tr("Go to page"), tr("Page number"),
+            m_pageNum + 1, 1, m_pdf.pageCount(), 1, &ok);
+        if (ok) { m_lastPageNavMs = 0; navPdfPage(page - 1 - m_pageNum); }
+        return;
+    }
+    if ((k == Qt::Key_Home || k == Qt::Key_End) && !ctrl) {
+        if (m_pdf.isOpen() && !shift) {
+            m_lastPageNavMs = 0;
+            navPdfPage((k == Qt::Key_Home ? 0 : m_pdf.pageCount() - 1) - m_pageNum);
+        } else if (m_playlist.count()) {
+            const auto& list = m_playlist.allPaths();
+            if (m_playlist.jumpToFile(k == Qt::Key_Home ? list.first() : list.last())) loadCurrent();
+        }
+        return;
+    }
     if (k == Qt::Key_Right) {
         if (ctrl)       { m_playlist.navigateFolder(1); loadCurrent(); }
         else if (shift) { if (m_playlist.next()) loadCurrent(); }
@@ -1779,6 +1889,7 @@ void VitreousWindow::keyPressEvent(QKeyEvent* event) {
     // ── Light mode toggle (text/code files only -- not PDF) ──
     if (k == Qt::Key_L && m_isText) {
         m_lightMode = !m_lightMode;
+        rememberOption("light", m_lightMode);
         loadCurrent();
         showMsg(m_lightMode ? "LIGHT MODE" : "DARK MODE");
         return;
@@ -1788,47 +1899,40 @@ void VitreousWindow::keyPressEvent(QKeyEvent* event) {
     if (k == Qt::Key_C && ctrl) { copyToClipboard(); return; }
 
     // ── Star Ratings (1-5 set, 0 clear) ──
-    if (k >= Qt::Key_1 && k <= Qt::Key_5 && !ctrl && !shift) {
-        int stars = k - Qt::Key_0;
-        QFileInfo fi(m_playlist.current());
-        const Armistice::AtomicWriteResult loadReceipt =
-            m_ratings.loadForDirectory(m_playlist.current());
-        if (!loadReceipt) {
+    if ((k >= Qt::Key_1 && k <= Qt::Key_5 && mod == Qt::NoModifier)
+        || (k == Qt::Key_0 && mod == Qt::ControlModifier)) {
+        if (event->isAutoRepeat() || m_playlist.current().isEmpty()) return;
+        const int stars = k - Qt::Key_0;
+        const QFileInfo fi(m_playlist.current());
+        if (!m_ratings.loadForDirectory(fi.absoluteFilePath())) {
             showMsg("RATINGS SAVE FAILED");
             return;
         }
+        if (m_ratings.getRating(fi.fileName()) == stars) return;
+        if (m_confirmedRatingDir != fi.absolutePath()) {
+            if (!Armistice::question(this, tr("Save ratings"),
+                tr("Allow this tab to write .vitreous_ratings.json in this folder?\n%1")
+                .arg(QDir::toNativeSeparators(fi.absolutePath())))) return;
+            m_confirmedRatingDir = fi.absolutePath();
+        }
         m_ratings.setRating(fi.fileName(), stars);
-        const Armistice::AtomicWriteResult saveReceipt = m_ratings.save();
-        showMsg(saveReceipt
-            ? QString("RATED %1").arg(Ratings::starsString(stars))
-            : QStringLiteral("RATING PENDING // SAVE FAILED"));
+        if (!m_ratings.save()) showMsg("RATING PENDING // SAVE FAILED");
+        else showMsg(stars ? QString("RATED %1").arg(Ratings::starsString(stars)) : QStringLiteral("RATING CLEARED"));
         updateHud();
         return;
     }
-
-    // ── Clear rating (0 key) + Reset view ──
-    if (k == Qt::Key_0 && !ctrl && !shift) {
-        // Clear rating first
-        QFileInfo fi(m_playlist.current());
-        const Armistice::AtomicWriteResult loadReceipt =
-            m_ratings.loadForDirectory(m_playlist.current());
-        if (!loadReceipt) {
-            showMsg("RATINGS SAVE FAILED");
-            return;
+    if ((k == Qt::Key_0 || k == Qt::Key_R) && !ctrl && !shift) {
+        if (m_continuousMode) {
+            const auto at = m_canvas->mapToScene(m_canvas->viewport()->rect().center());
+            m_canvas->resetTransform();
+            m_canvas->centerOn(at);
+            updateVisiblePageRenders();
+        } else {
+            if (m_rotation) { m_rotation = 0; applyRotation(); }
+            m_canvas->resetView();
         }
-        m_ratings.setRating(fi.fileName(), 0);
-        const Armistice::AtomicWriteResult saveReceipt = m_ratings.save();
-        // Then reset view
-        m_rotation = 0; loadCurrent();
-        showMsg(saveReceipt ? QStringLiteral("RATING CLEARED")
-                            : QStringLiteral("CLEAR PENDING // SAVE FAILED"));
         return;
     }
-    if (k == Qt::Key_R) {
-        m_rotation = 0; loadCurrent(); return;
-    }
-
-    // ── Expand ──
     if ((k == Qt::Key_F && !ctrl) || k == Qt::Key_F11) { toggleExpanded(); return; }
 
     // ── Quick-wins toggles ──
@@ -1889,6 +1993,7 @@ void VitreousWindow::keyPressEvent(QKeyEvent* event) {
     // ── Filmstrip toggle ──
     if (k == Qt::Key_Tab) {
         m_filmstrip->toggle();
+        rememberOption("filmstrip", m_filmstrip->isActive());
         if (m_filmstrip->isActive()) {
             // Build path list from playlist for filmstrip
             QStringList paths;
@@ -1904,8 +2009,9 @@ void VitreousWindow::keyPressEvent(QKeyEvent* event) {
     if (k == Qt::Key_F5) { openFileDialog(); return; }
 
     // ── Close ──
-    if (k == Qt::Key_X) { close(); return; }
+    if (ctrl && k == Qt::Key_W && !event->isAutoRepeat()) { close(); return; }
     if (k == Qt::Key_Escape) {
+        if (event->isAutoRepeat()) return;
         // First Esc clears text selection if active
         if (m_canvas && m_canvas->hasSelection()) {
             clearTextSelection();
@@ -1967,6 +2073,11 @@ void VitreousWindow::resizeEvent(QResizeEvent* event) {
 
 void VitreousWindow::showEvent(QShowEvent* event) {
     QMainWindow::showEvent(event);
+    // Multiple tabs may be shown in one openFiles() turn. Load only the
+    // final visible tab, and leave the rest untouched until selected.
+    if (m_pendingLoad) QTimer::singleShot(0, this, [this] {
+        if (isVisible() && m_pendingLoad) loadCurrent(true);
+    });
     // Double-click-to-open path: main() runs VitreousWindow(path) + show(),
     // but the ctor's loadCurrent already called fitView against a zero-ish
     // viewport before show(). Result: the pixmap is fit to ~400x300, then
@@ -3077,6 +3188,8 @@ void VitreousWindow::toggleContinuousMode()
 {
     if (m_continuousMode) exitContinuousMode();
     else                  enterContinuousMode();
+    m_preferContinuous = m_continuousMode;
+    rememberOption("continuous", m_continuousMode);
 }
 
 void VitreousWindow::enterContinuousMode()
@@ -3120,7 +3233,7 @@ void VitreousWindow::exitContinuousMode(bool restoreSinglePage)
     m_pageItems.clear();      // owned by the scene
     m_pageRendered.clear();
     m_pageSizes.clear();
-    m_placeholderCache.clear();
+    m_placeholder = {};
     updateLegend();
     m_legend->adjustSize();
     repositionOverlays();
@@ -3150,17 +3263,14 @@ void VitreousWindow::exitContinuousMode(bool restoreSinglePage)
     }
 }
 
-QPixmap VitreousWindow::placeholderFor(const QSize& sz)
+QPixmap VitreousWindow::placeholderFor(const QSize&)
 {
-    auto it = m_placeholderCache.find(sz);
-    if (it != m_placeholderCache.end()) return it.value();
-
-    // Dark page that blends with the void background — seamless scroll
-    // while pages render in the background. No border, no hatch.
-    QPixmap pm(sz);
-    pm.fill(Armistice::Theme::BG_VOID);
-    m_placeholderCache.insert(sz, pm);
-    return pm;
+    // A transformed pixel preserves page geometry without allocating a page.
+    if (m_placeholder.isNull()) {
+        m_placeholder = QPixmap(1, 1);
+        m_placeholder.fill(Armistice::Theme::BG_VOID);
+    }
+    return m_placeholder;
 }
 
 void VitreousWindow::rebuildContinuousScene()
@@ -3193,6 +3303,7 @@ void VitreousWindow::rebuildContinuousScene()
         if (pxSize.width() > maxW) maxW = pxSize.width();
 
         QGraphicsPixmapItem* item = sc->addPixmap(placeholderFor(pxSize));
+        item->setTransform(QTransform::fromScale(pxSize.width(), pxSize.height()));
         item->setTransformationMode(Qt::SmoothTransformation);
         item->setPos(0, cy);
         item->setData(0, i);   // page index
@@ -3285,6 +3396,20 @@ void VitreousWindow::updateVisiblePageRenders()
                     .boundingRect();
     vis.adjust(0, -vis.height() * 0.3, 0, vis.height() * 0.3);
 
+    const auto visibleCenter = vis.center().y();
+    for (int i = 0; i < m_pageItems.size(); ++i) {
+        auto* item = m_pageItems[i];
+        const auto bounds = item->sceneBoundingRect();
+        if (visibleCenter >= bounds.top() && visibleCenter <= bounds.bottom() && m_pageNum != i) {
+            m_pageNum = i;
+            updateHud();
+        }
+        if (!m_pageRendered[i] || bounds.intersects(vis)) continue;
+        item->setPixmap(placeholderFor({}));
+        item->setTransform(QTransform::fromScale(bounds.width(), bounds.height()));
+        m_pageRendered[i] = false;
+    }
+
     const int bucket = PdfPageCache::bucketFor(m_continuousZoom);
 
     // First pass: swap in any cache hits immediately (no worker needed).
@@ -3294,6 +3419,7 @@ void VitreousWindow::updateVisiblePageRenders()
         if (!itemRect.intersects(vis)) continue;
         QPixmap cached = m_pdfCache.get(i, bucket);
         if (!cached.isNull()) {
+            m_pageItems[i]->setTransform(QTransform());
             m_pageItems[i]->setPixmap(cached);
             m_pageRendered[i] = true;
         }
@@ -3375,7 +3501,8 @@ void VitreousWindow::updateVisiblePageRenders()
             m_pdfCache.put(stage->page, bucket, pix);
             LOG_DEBUG("continuous apply: page=%d setPixmap begin",
                       stage->page);
-            item->setPixmap(pix);
+            item->setTransform(QTransform());
+        item->setPixmap(pix);
             LOG_DEBUG("continuous apply: page=%d setPixmap done",
                       stage->page);
             m_pageRendered[stage->page] = true;

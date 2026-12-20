@@ -10,6 +10,7 @@
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QImageReader>
+#include <QSet>
 #include <QFileInfo>
 #include <QResizeEvent>
 
@@ -126,13 +127,8 @@ Filmstrip::~Filmstrip() {
 void Filmstrip::toggle() {
     m_visible = !m_visible;
     setFixedHeight(m_visible ? STRIP_HEIGHT : 0);
-    if (m_visible && !m_paths.isEmpty()) {
-        // Kick off thumbnail loading
-        m_requestGeneration = m_loader->requestThumbs(m_paths, THUMB_SIZE);
-        ensureCurrentVisible();
-    } else if (!m_visible) {
-        m_requestGeneration = m_loader->abort();
-    }
+    ensureCurrentVisible();
+    requestVisible();
     update();
 }
 
@@ -141,18 +137,13 @@ void Filmstrip::setPlaylist(const QStringList& paths, int currentIndex) {
     m_thumbCache.clear();
     m_scrollOffset = 0;
     setCurrentIndex(currentIndex);
-
-    if (m_visible && !m_paths.isEmpty()) {
-        m_requestGeneration = m_loader->requestThumbs(m_paths, THUMB_SIZE);
-    } else {
-        m_requestGeneration = m_loader->abort();
-    }
     update();
 }
 
 void Filmstrip::setCurrentIndex(int index) {
     m_currentIndex = m_paths.isEmpty() ? -1 : qBound(0, index, m_paths.size() - 1);
     ensureCurrentVisible();
+    requestVisible();
     update();
 }
 
@@ -174,6 +165,35 @@ void Filmstrip::ensureCurrentVisible() {
 void Filmstrip::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     ensureCurrentVisible();
+    requestVisible();
+}
+
+void Filmstrip::requestVisible() {
+    if (!m_visible || m_paths.isEmpty()) {
+        m_requestGeneration = m_loader->abort();
+        return;
+    }
+    const int count = visibleCount() + 2;
+    const int start = qBound(m_scrollOffset, m_currentIndex, m_scrollOffset + count - 1);
+    const int first = qMax(0, m_scrollOffset - count);
+    const int last = qMin(int(m_paths.size()), m_scrollOffset + count * 2);
+    QStringList needed;
+    QSet<QString> near;
+    auto append = [&](int index) {
+        if (index < first || index >= last) return;
+        const auto& path = m_paths.at(index);
+        near.insert(path);
+        if (!m_thumbCache.contains(path)) needed.append(path);
+    };
+    append(start);
+    for (int step = 1; step <= last - first; ++step) {
+        append(start + step);
+        append(start - step);
+    }
+    for (auto it = m_thumbCache.begin(); it != m_thumbCache.end(); )
+        if (!near.contains(it.key())) it = m_thumbCache.erase(it);
+        else ++it;
+    m_requestGeneration = m_loader->requestThumbs(needed, THUMB_SIZE);
 }
 
 void Filmstrip::onThumbReady(const QString& path, const QImage& thumb,
@@ -252,6 +272,7 @@ void Filmstrip::wheelEvent(QWheelEvent* event) {
     int delta = event->angleDelta().y() > 0 ? -3 : 3;
     m_scrollOffset = qBound(0, m_scrollOffset + delta,
                            qMax(0, m_paths.size() - visibleCount()));
+    requestVisible();
     update();
     event->accept();
 }
