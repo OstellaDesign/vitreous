@@ -1,4 +1,4 @@
-<a href="https://github.com/OstellaDesign/OstellaDesign/blob/main/gradus/interpres.md"><img src="https://raw.githubusercontent.com/OstellaDesign/OstellaDesign/main/assets/gradus/interpres.png" width="72" height="72" alt="INTERPRES · The Interpreter" align="right"></a>
+<a href="https://github.com/OstellaDesign/OstellaDesign/blob/main/gradus/interpres.md"><img src="assets/vitreous.png" width="72" height="72" alt="Vitreous app icon" align="right"></a>
 
 # VITREOUS
 
