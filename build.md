@@ -48,20 +48,33 @@ Reproduce the dependency builds and retain the notices and corresponding source 
 
 ## Windows CI checks
 
-GitHub Actions runs the same source-input script registered as
-`vitreous.source_inputs`. It checks decoder resource IDs and rejects missing
-or invalid bridge files, header roots, and JasPer inputs. From the repository
-root, run it with CMake 3.22 or newer.
+GitHub Actions builds the viewer with shared Qt 6.8.3 for MSVC x64 and runs
+the full registered CTest suite, including the decoder source-input checks.
+The tests use Qt's software OpenGL renderer. The job verifies the pinned
+SHA-256 of the public release executable, then reads the eight decoder
+resources from it as data. [VITREOUS v0.1.5](https://github.com/OstellaDesign/vitreous/releases/tag/v0.1.5)
+
+To reproduce CI locally, install the shared SDK with Qt SVG, Qt Image Formats,
+and the software OpenGL library. Download the pinned `vitreous.exe`, then use
+Python 3.11 or newer to extract the DLLs into a fresh directory.
 
 ```powershell
-$source = (Resolve-Path -LiteralPath 'sources/FERRUM/COMPLETE/vitreous').Path
-cmake "-DVITREOUS_SOURCE_DIR=$source" "-DTEST_DIRECTORY=$PWD/build/source_input_tests" `
-  -P "$source/tests/vitreous_source_inputs_test.cmake"
+python tools/stage_ci_bridges.py 'C:/path/to/v0.1.5/vitreous.exe' build/ci_bridges
+$bridges = (Resolve-Path -LiteralPath 'build/ci_bridges').Path
 ```
 
-The hosted job uses configuration fixtures. For the full viewer build and
-desktop tests, use the `vitreous_quality_gate` procedure above with the eight
-verified decoder and runtime DLLs and the compatible static Qt/JasPer SDK.
+Use the configure command above with `$qt` set to the shared SDK, `$bridges`
+set to the extracted DLL directory, `build/ci` as the build directory, and
+`-DVITREOUS_STATIC=OFF`. Omit the `JASPER_*` arguments. Build the app and the
+test targets, then run CTest.
+
+```powershell
+cmake --build build/ci --target all vitreous_integrity_test `
+  vitreous_instance_test vitreous_portable_instance_test vitreous_model_unicode_test
+$env:Path = "$qt/bin;$env:Path"
+$env:QT_OPENGL = 'software'
+ctest --test-dir build/ci --output-on-failure --no-tests=error
+```
 
 ## Desktop fonts and testing
 

@@ -11,18 +11,64 @@ permissions:
   contents: read
 
 jobs:
-  windows-source-inputs:
-    name: Windows decoder build inputs
+  windows-build-and-test:
+    name: Windows x64 viewer build and CTest
     runs-on: windows-2025
-    timeout-minutes: 5
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
 
-      - name: Check resource and dependency validation
+      - name: Install Qt 6.8.3
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          archives: qtbase qtsvg opengl32sw
+          modules: qtimageformats
+
+      - name: Stage verified release decoder DLLs
         shell: pwsh
         run: |
-          $source = (Resolve-Path -LiteralPath 'sources/FERRUM/COMPLETE/vitreous').Path
-          cmake "-DVITREOUS_SOURCE_DIR=$source" "-DTEST_DIRECTORY=$env:RUNNER_TEMP/vitreous_source_inputs" `
-            -P "$source/tests/vitreous_source_inputs_test.cmake"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $release = "$env:RUNNER_TEMP/vitreous_v0_1_5.exe"
+          $url = 'https://github.com/OstellaDesign/vitreous/releases/download/v0.1.5/vitreous.exe'
+          curl.exe --fail --silent --show-error --location --retry 3 $url --output $release
+          python tools/stage_ci_bridges.py $release "$env:RUNNER_TEMP/vitreous_ci_bridges"
+
+      - name: Configure and build with MSVC
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'MSVC x64 build tools were not found.' }
+          Import-Module "$vs/Common7/Tools/Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+
+          $stb = (Resolve-Path -LiteralPath 'third_party/stb').Path
+          cmake -S sources/FERRUM/COMPLETE/vitreous -B build/ci -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF `
+            -DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF `
+            "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" `
+            "-DARMISTICE_STB_INCLUDE_DIR=$stb" `
+            "-DVITREOUS_BRIDGE_DIR=$env:RUNNER_TEMP/vitreous_ci_bridges" `
+            -DVITREOUS_STATIC=OFF `
+            -DARMISTICE_PORTABLE_DEFAULT=ON `
+            -DARMISTICE_CORE_RESOURCE_PROFILE=EXTERNAL `
+            -DARMISTICE_CANONICAL_PATH_FALLBACK=OFF `
+            -DARMISTICE_PUBLISH_ARTIFACTS=OFF `
+            -DARMISTICE_PUBLIC_BUILD_PATHS=ON `
+            -DARMISTICE_MIND=OFF `
+            -DARMISTICE_DIFFUSION=OFF `
+            -DBUILD_TESTING=ON
+          cmake --build build/ci --parallel 2 --target all vitreous_integrity_test `
+            vitreous_instance_test vitreous_portable_instance_test vitreous_model_unicode_test
+
+      - name: Run the full viewer CTest suite
+        shell: pwsh
+        env:
+          QT_OPENGL: software
+        run: ctest --test-dir build/ci --output-on-failure --no-tests=error
