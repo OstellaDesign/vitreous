@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-source-inputs:
+    name: Windows decoder build inputs
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Check resource and dependency validation
+        shell: pwsh
+        run: |
+          $source = (Resolve-Path -LiteralPath 'sources/FERRUM/COMPLETE/vitreous').Path
+          cmake "-DVITREOUS_SOURCE_DIR=$source" "-DTEST_DIRECTORY=$env:RUNNER_TEMP/vitreous_source_inputs" `
+            -P "$source/tests/vitreous_source_inputs_test.cmake"
