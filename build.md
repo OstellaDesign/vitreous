@@ -46,6 +46,23 @@ VITREOUS reads HEIC and HEIF through Windows Imaging Component. Reading a file d
 
 Reproduce the dependency builds and retain the notices and corresponding source that match the exact decoder and Qt binaries before distributing a build. [Third-party notices](third_party/index.md)
 
+## Windows CI checks
+
+GitHub Actions runs the same source-input script registered as
+`vitreous.source_inputs`. It checks decoder resource IDs and rejects missing
+or invalid bridge files, header roots, and JasPer inputs. From the repository
+root, run it with CMake 3.22 or newer.
+
+```powershell
+$source = (Resolve-Path -LiteralPath 'sources/FERRUM/COMPLETE/vitreous').Path
+cmake "-DVITREOUS_SOURCE_DIR=$source" "-DTEST_DIRECTORY=$PWD/build/source_input_tests" `
+  -P "$source/tests/vitreous_source_inputs_test.cmake"
+```
+
+The hosted job uses configuration fixtures. For the full viewer build and
+desktop tests, use the `vitreous_quality_gate` procedure above with the eight
+verified decoder and runtime DLLs and the compatible static Qt/JasPer SDK.
+
 ## Desktop fonts and testing
 
 The executable includes Inter, Cinzel Bold and JetBrains Mono Regular. Their SIL Open Font License notices are in [the font directory](sources/FERRUM/CORE/resources/fonts). The Windows icon is embedded in the executable. Keep `ARMISTICE_QA_HOOKS=OFF` for distribution. Local developers can enable it for automated captures and interaction tests.
